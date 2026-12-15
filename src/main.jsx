@@ -21,8 +21,22 @@ import {
   Download,
   Sparkles,
   Menu,
+  Cpu,
+  Gauge,
+  Settings,
+  RefreshCw,
+  XCircle,
+  FileText,
+  Lock,
+  ArrowLeftRight,
 } from "lucide-react";
 import DocumentUpload from "./components/DocumentUpload.jsx";
+import DecisionCenter, {
+  CategoryScoreBars,
+  EVALUATION_STAGES,
+  LiveEvaluationStepper,
+  decisionTone,
+} from "./components/DecisionCenter.jsx";
 import "./style.css";
 
 const CATEGORIES = [
@@ -52,11 +66,63 @@ const initialForm = {
   gstSubmitted: false,
   licenceSubmitted: false,
   certificationsSubmitted: false,
+  // Extended 7-domain decision-engine attributes (Member 3). The Member 2 form renders the
+  // core fields above; these values are carried through edit/save so engine attributes seeded
+  // by demo scenarios or set via the API are never dropped by a profile edit.
+  mandatoryDocsVerified: false,
   deliveryScore: 80,
   qualityComplaints: 0,
   financialStability: "Moderate",
   complianceStatus: "Under review",
+  annualRevenue: "Stable",
+  debtLevel: "Moderate",
+  creditRating: "BBB",
+  bankruptcyIndicator: false,
+  legalDisputes: 0,
+  sanctionsMatch: false,
+  sanctionsVerified: false,
+  verifiedComplianceViolation: false,
+  unverifiedAllegations: "",
+  productionCapacity: "Adequate",
+  manufacturingCapability: "Standard",
+  infrastructureRating: "Standard",
+  workforceAvailability: "Adequate",
+  defectRate: 1.0,
+  qualityCertifications: "",
+  qmsVerified: false,
+  dataProtectionPractices: "Standard",
+  securityCertifications: "None",
+  previousDataBreaches: 0,
+  cyberRiskIndicator: "Low",
+  environmentalCompliance: "Compliant",
+  sustainabilityCertifications: "",
+  ethicalLaborPractices: "Self-reported",
+  esgScore: 72,
+  yearsInOperation: 6,
+  verifiedCustomerReviews: 4.1,
+  contractPerformance: "Meets",
+  certExpiryDate: "",
+  licenceExpiryDate: "",
+  conflictingInfoNotes: "",
 };
+
+const LANDING_PAGES = ["dashboard", "suppliers", "decisions", "risk", "documents", "insights", "settings"];
+
+function readLandingPage() {
+  try {
+    const p = JSON.parse(localStorage.getItem("sg_prefs") || "{}");
+    return LANDING_PAGES.includes(p.landing) ? p.landing : "dashboard";
+  } catch {
+    return "dashboard";
+  }
+}
+
+function normalizeNotifications(raw) {
+  return {
+    items: Array.isArray(raw?.items) ? raw.items : [],
+    unreadCount: Number(raw?.unreadCount || 0),
+  };
+}
 
 function readStoredSession() {
   const token = localStorage.getItem("sg_token");
@@ -96,10 +162,41 @@ function toEditableForm(supplier) {
     gstSubmitted: Boolean(supplier?.gstSubmitted),
     licenceSubmitted: Boolean(supplier?.licenceSubmitted),
     certificationsSubmitted: Boolean(supplier?.certificationsSubmitted),
+    mandatoryDocsVerified: Boolean(supplier?.mandatoryDocsVerified),
     deliveryScore: supplier?.deliveryScore ?? 80,
     qualityComplaints: supplier?.qualityComplaints ?? 0,
     financialStability: supplier?.financialStability || "Moderate",
     complianceStatus: supplier?.complianceStatus || "Under review",
+    annualRevenue: supplier?.annualRevenue || "Stable",
+    debtLevel: supplier?.debtLevel || "Moderate",
+    creditRating: supplier?.creditRating || "BBB",
+    bankruptcyIndicator: Boolean(supplier?.bankruptcyIndicator),
+    legalDisputes: supplier?.legalDisputes ?? 0,
+    sanctionsMatch: Boolean(supplier?.sanctionsMatch),
+    sanctionsVerified: Boolean(supplier?.sanctionsVerified),
+    verifiedComplianceViolation: Boolean(supplier?.verifiedComplianceViolation),
+    unverifiedAllegations: supplier?.unverifiedAllegations ?? "",
+    productionCapacity: supplier?.productionCapacity || "Adequate",
+    manufacturingCapability: supplier?.manufacturingCapability ?? "Standard",
+    infrastructureRating: supplier?.infrastructureRating || "Standard",
+    workforceAvailability: supplier?.workforceAvailability || "Adequate",
+    defectRate: supplier?.defectRate ?? 1.0,
+    qualityCertifications: supplier?.qualityCertifications ?? "",
+    qmsVerified: Boolean(supplier?.qmsVerified),
+    dataProtectionPractices: supplier?.dataProtectionPractices || "Standard",
+    securityCertifications: supplier?.securityCertifications ?? "None",
+    previousDataBreaches: supplier?.previousDataBreaches ?? 0,
+    cyberRiskIndicator: supplier?.cyberRiskIndicator || "Low",
+    environmentalCompliance: supplier?.environmentalCompliance || "Compliant",
+    sustainabilityCertifications: supplier?.sustainabilityCertifications ?? "",
+    ethicalLaborPractices: supplier?.ethicalLaborPractices || "Self-reported",
+    esgScore: supplier?.esgScore ?? 72,
+    yearsInOperation: supplier?.yearsInOperation ?? 6,
+    verifiedCustomerReviews: supplier?.verifiedCustomerReviews ?? 4.1,
+    contractPerformance: supplier?.contractPerformance || "Meets",
+    certExpiryDate: supplier?.certExpiryDate ?? "",
+    licenceExpiryDate: supplier?.licenceExpiryDate ?? "",
+    conflictingInfoNotes: supplier?.conflictingInfoNotes ?? "",
   };
 }
 
@@ -115,10 +212,41 @@ function buildSupplierPayload(form) {
     gstSubmitted: Boolean(form.gstSubmitted),
     licenceSubmitted: Boolean(form.licenceSubmitted),
     certificationsSubmitted: Boolean(form.certificationsSubmitted),
+    mandatoryDocsVerified: Boolean(form.mandatoryDocsVerified),
     deliveryScore: Number(form.deliveryScore),
     qualityComplaints: Number(form.qualityComplaints),
     financialStability: form.financialStability,
     complianceStatus: form.complianceStatus,
+    annualRevenue: form.annualRevenue || "Stable",
+    debtLevel: form.debtLevel || "Moderate",
+    creditRating: form.creditRating || "BBB",
+    bankruptcyIndicator: Boolean(form.bankruptcyIndicator),
+    legalDisputes: Number(form.legalDisputes ?? 0),
+    sanctionsMatch: Boolean(form.sanctionsMatch),
+    sanctionsVerified: Boolean(form.sanctionsVerified),
+    verifiedComplianceViolation: Boolean(form.verifiedComplianceViolation),
+    unverifiedAllegations: String(form.unverifiedAllegations ?? ""),
+    productionCapacity: form.productionCapacity || "Adequate",
+    manufacturingCapability: String(form.manufacturingCapability ?? "Standard"),
+    infrastructureRating: form.infrastructureRating || "Standard",
+    workforceAvailability: form.workforceAvailability || "Adequate",
+    defectRate: Number(form.defectRate ?? 1.0),
+    qualityCertifications: String(form.qualityCertifications ?? ""),
+    qmsVerified: Boolean(form.qmsVerified),
+    dataProtectionPractices: form.dataProtectionPractices || "Standard",
+    securityCertifications: String(form.securityCertifications ?? "None"),
+    previousDataBreaches: Number(form.previousDataBreaches ?? 0),
+    cyberRiskIndicator: form.cyberRiskIndicator || "Low",
+    environmentalCompliance: form.environmentalCompliance || "Compliant",
+    sustainabilityCertifications: String(form.sustainabilityCertifications ?? ""),
+    ethicalLaborPractices: form.ethicalLaborPractices || "Self-reported",
+    esgScore: Number(form.esgScore ?? 72),
+    yearsInOperation: Number(form.yearsInOperation ?? 6),
+    verifiedCustomerReviews: Number(form.verifiedCustomerReviews ?? 4.1),
+    contractPerformance: form.contractPerformance || "Meets",
+    certExpiryDate: String(form.certExpiryDate ?? ""),
+    licenceExpiryDate: String(form.licenceExpiryDate ?? ""),
+    conflictingInfoNotes: String(form.conflictingInfoNotes ?? ""),
   };
 }
 
@@ -385,14 +513,13 @@ function App() {
   const [authToken, setAuthToken] = useState(() => readStoredSession().token);
   const [authChecking, setAuthChecking] = useState(() => Boolean(readStoredSession().token));
   const [loginError, setLoginError] = useState("");
-  const [page, setPage] = useState("dashboard");
+  const [page, setPage] = useState(() => readLandingPage());
   const [dashboardSuppliers, setDashboardSuppliers] = useState([]);
   const [directorySuppliers, setDirectorySuppliers] = useState([]);
   const [stats, setStats] = useState(null);
   const [selected, setSelected] = useState(null);
   const [detailOrigin, setDetailOrigin] = useState("dashboard");
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
-  const [decisionBusy, setDecisionBusy] = useState(false);
   const [filters, setFilters] = useState(INITIAL_FILTERS);
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [dashboardError, setDashboardError] = useState("");
@@ -407,6 +534,22 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  // Decision-engine state (Member 3): analytics feed DecisionCenter, server notifications
+  // feed the topbar popover, and liveEvalState drives the evaluation progress stepper.
+  const [analytics, setAnalytics] = useState(null);
+  const [decisionsList, setDecisionsList] = useState([]);
+  const [engineNotifications, setEngineNotifications] = useState({ items: [], unreadCount: 0 });
+  const [busyDemo, setBusyDemo] = useState(false);
+  const [liveEvalState, setLiveEvalState] = useState({
+    running: false,
+    stageIndex: 0,
+    supplierName: "",
+    lastResult: null,
+  });
+  const [compareIds, setCompareIds] = useState([]);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [docSupplierId, setDocSupplierId] = useState(null);
+  const [insightSupplierId, setInsightSupplierId] = useState(null);
 
   const toastTimerRef = useRef(null);
   const directoryAbortRef = useRef(null);
@@ -460,7 +603,6 @@ function App() {
     setSelected(null);
     setDetailOrigin("dashboard");
     setHistoryRefreshKey(0);
-    setDecisionBusy(false);
     setFilters(INITIAL_FILTERS);
     setDashboardLoading(false);
     setDashboardError("");
@@ -474,6 +616,15 @@ function App() {
     setBusy(false);
     setMobileNavOpen(false);
     setNotifOpen(false);
+    setAnalytics(null);
+    setDecisionsList([]);
+    setEngineNotifications({ items: [], unreadCount: 0 });
+    setBusyDemo(false);
+    setLiveEvalState({ running: false, stageIndex: 0, supplierName: "", lastResult: null });
+    setCompareIds([]);
+    setCompareOpen(false);
+    setDocSupplierId(null);
+    setInsightSupplierId(null);
     setLoginError(nextLoginError);
   }, []);
 
@@ -560,6 +711,20 @@ function App() {
         }
         const [allRows, dashStats, filteredRows] = await Promise.all(requests);
         if (controller.signal.aborted) return;
+
+        // Decision-engine feeds for the Decision Center page and server notifications.
+        // Loaded best-effort so a backend without these routes cannot break the workspace.
+        const [analyticsRes, decisionsRes, notifRes] = await Promise.allSettled([
+          api("/analytics/supplier-decisions", { signal: controller.signal }),
+          api("/suppliers/decisions", { signal: controller.signal }),
+          api("/notifications", { signal: controller.signal }),
+        ]);
+        if (controller.signal.aborted) return;
+        if (analyticsRes.status === "fulfilled") setAnalytics(analyticsRes.value);
+        if (decisionsRes.status === "fulfilled") {
+          setDecisionsList(Array.isArray(decisionsRes.value) ? decisionsRes.value : []);
+        }
+        if (notifRes.status === "fulfilled") setEngineNotifications(normalizeNotifications(notifRes.value));
 
         setDashboardSuppliers(allRows);
         setStats(dashStats);
@@ -763,7 +928,7 @@ function App() {
       lastFilterKeyRef.current = null;
       setAuthToken(data.token);
       setFilters(INITIAL_FILTERS);
-      setPage("dashboard");
+      setPage(readLandingPage());
       setSelected(null);
       setUser(data.user);
     } catch (err) {
@@ -864,33 +1029,111 @@ function App() {
     }
   }
 
-  async function decision(action, noteInput = "") {
-    if (!selected || decisionBusy) return false;
-    const trimmed = String(noteInput ?? "").trim();
-    const note =
-      trimmed ||
-      (action === "Documents requested"
-        ? "Please submit the missing documents and evidence."
-        : "");
+  async function runAnimatedEvaluation(supplierObj, { triggerType = "manual_evaluation", force = true } = {}) {
+    setLiveEvalState({
+      running: true,
+      stageIndex: 0,
+      supplierId: supplierObj.id,
+      supplierName: supplierObj.name,
+      lastResult: null,
+    });
 
-    setDecisionBusy(true);
-    try {
-      const updated = await api(`/suppliers/${selected.id}/decision`, {
-        method: "POST",
-        body: JSON.stringify({ action, note }),
-      });
-      setSelected(updated);
-      setHistoryRefreshKey((prev) => prev + 1);
-      await refresh(updated.id);
-      notify(`Supplier marked ${action.toLowerCase()}.`, "success");
-      return true;
-    } catch (err) {
-      if (!err.isAuthError) {
-        notify(err.message || "Unable to record decision.", "error");
+    const stagePromise = (async () => {
+      for (let i = 0; i < EVALUATION_STAGES.length; i++) {
+        setLiveEvalState((prev) => ({ ...prev, stageIndex: i }));
+        await new Promise((r) => setTimeout(r, 170));
       }
-      throw err;
+    })();
+
+    try {
+      const endpoint =
+        triggerType === "manual_evaluation"
+          ? "/suppliers/evaluate"
+          : `/suppliers/${supplierObj.id}/re-evaluate`;
+      const payload =
+        triggerType === "manual_evaluation"
+          ? { supplierId: supplierObj.id, triggerType, force }
+          : { triggerType };
+
+      const [res] = await Promise.all([
+        api(endpoint, { method: "POST", body: JSON.stringify(payload) }),
+        stagePromise,
+      ]);
+
+      setLiveEvalState({
+        running: false,
+        stageIndex: EVALUATION_STAGES.length - 1,
+        supplierId: supplierObj.id,
+        supplierName: supplierObj.name,
+        lastResult: res,
+      });
+      await refresh();
+      setHistoryRefreshKey((prev) => prev + 1);
+      notify(
+        `Evaluation complete: ${res.evaluation.final_decision} (${res.evaluation.overall_score}/100).`,
+        "success"
+      );
+      return res;
+    } catch (e) {
+      setLiveEvalState({ running: false, stageIndex: 0, supplierId: null, supplierName: "", lastResult: null });
+      if (!e.isAuthError) notify(e.message || "Unable to run evaluation.", "error");
+      return null;
+    }
+  }
+
+  async function handleRunDemoScenarios() {
+    setBusyDemo(true);
+    try {
+      const res = await api("/demo/decision-scenarios", { method: "POST" });
+      await refresh();
+      if (res?.results?.[0]) {
+        setLiveEvalState({
+          running: false,
+          stageIndex: EVALUATION_STAGES.length - 1,
+          supplierName: "3 Simulated Demo Suppliers",
+          lastResult: res.results[0],
+        });
+      }
+      notify(
+        `Simulated demo scenarios evaluated (${res.count ?? res.results?.length ?? 0} outcomes: APPROVED, REJECTED, NEEDS MANUAL REVIEW).`,
+        "success"
+      );
+    } catch (e) {
+      if (!e.isAuthError) notify(e.message || "Unable to run demo scenarios.", "error");
     } finally {
-      setDecisionBusy(false);
+      setBusyDemo(false);
+    }
+  }
+
+  const handleAfterEngineMutation = useCallback(async () => {
+    await refresh();
+    setHistoryRefreshKey((prev) => prev + 1);
+  }, [refresh]);
+
+  async function markNotificationRead(n) {
+    try {
+      const updated = await api(`/notifications/${n.id}/read`, { method: "PATCH" });
+      setEngineNotifications(normalizeNotifications(updated));
+      const target = dashboardSuppliers.find((x) => x.id === n.supplierId);
+      if (target) {
+        setNotifOpen(false);
+        openSupplier(
+          target,
+          selected ? detailOrigin : page === "suppliers" ? "suppliers" : "dashboard"
+        );
+      }
+    } catch (e) {
+      if (!e.isAuthError) notify(e.message || "Unable to mark notification as read.", "error");
+    }
+  }
+
+  async function markAllNotificationsRead() {
+    try {
+      setEngineNotifications(
+        normalizeNotifications(await api("/notifications/read-all", { method: "POST" }))
+      );
+    } catch (e) {
+      if (!e.isAuthError) notify(e.message || "Unable to mark notifications as read.", "error");
     }
   }
 
@@ -925,6 +1168,16 @@ function App() {
     setSelected(null);
     setPage(detailOrigin);
   }
+
+  const toggleCompare = (id) => {
+    if (compareIds.includes(id)) {
+      setCompareIds(compareIds.filter((x) => x !== id));
+    } else if (compareIds.length >= 3) {
+      notify("Compare up to 3 suppliers at a time.", "warning");
+    } else {
+      setCompareIds([...compareIds, id]);
+    }
+  };
 
   const updateFilter = (key, value) => {
     setFilters((prev) => ({ ...prev, [key]: value }));
@@ -996,6 +1249,62 @@ function App() {
           }}
         >
           <Building2 size={18} /> Suppliers <span className="nav-count">{stats?.total ?? 0}</span>
+        </button>
+        <button
+          type="button"
+          className={`nav-item ${page === "decisions" ? "active" : ""}`}
+          onClick={() => {
+            setPage("decisions");
+            setSelected(null);
+            setMobileNavOpen(false);
+          }}
+        >
+          <Cpu size={18} /> Decision Center{" "}
+          <span className="nav-count">{analytics?.manualReviewCount ?? 0}</span>
+        </button>
+        <button
+          type="button"
+          className={`nav-item ${page === "risk" ? "active" : ""}`}
+          onClick={() => {
+            setPage("risk");
+            setSelected(null);
+            setMobileNavOpen(false);
+          }}
+        >
+          <Gauge size={18} /> Risk Assessment
+        </button>
+        <button
+          type="button"
+          className={`nav-item ${page === "documents" ? "active" : ""}`}
+          onClick={() => {
+            setPage("documents");
+            setSelected(null);
+            setMobileNavOpen(false);
+          }}
+        >
+          <FileCheck2 size={18} /> Documents
+        </button>
+        <button
+          type="button"
+          className={`nav-item ${page === "insights" ? "active" : ""}`}
+          onClick={() => {
+            setPage("insights");
+            setSelected(null);
+            setMobileNavOpen(false);
+          }}
+        >
+          <Sparkles size={18} /> AI Insights
+        </button>
+        <button
+          type="button"
+          className={`nav-item ${page === "settings" ? "active" : ""}`}
+          onClick={() => {
+            setPage("settings");
+            setSelected(null);
+            setMobileNavOpen(false);
+          }}
+        >
+          <Settings size={18} /> Settings
         </button>
         <div className="sidebar-bottom">
           <div className="user-card">
@@ -1078,6 +1387,62 @@ function App() {
                 <Building2 size={18} /> Suppliers{" "}
                 <span className="nav-count">{stats?.total ?? 0}</span>
               </button>
+        <button
+          type="button"
+          className={`nav-item ${page === "decisions" ? "active" : ""}`}
+          onClick={() => {
+            setPage("decisions");
+            setSelected(null);
+            setMobileNavOpen(false);
+          }}
+        >
+          <Cpu size={18} /> Decision Center{" "}
+          <span className="nav-count">{analytics?.manualReviewCount ?? 0}</span>
+        </button>
+        <button
+          type="button"
+          className={`nav-item ${page === "risk" ? "active" : ""}`}
+          onClick={() => {
+            setPage("risk");
+            setSelected(null);
+            setMobileNavOpen(false);
+          }}
+        >
+          <Gauge size={18} /> Risk Assessment
+        </button>
+        <button
+          type="button"
+          className={`nav-item ${page === "documents" ? "active" : ""}`}
+          onClick={() => {
+            setPage("documents");
+            setSelected(null);
+            setMobileNavOpen(false);
+          }}
+        >
+          <FileCheck2 size={18} /> Documents
+        </button>
+        <button
+          type="button"
+          className={`nav-item ${page === "insights" ? "active" : ""}`}
+          onClick={() => {
+            setPage("insights");
+            setSelected(null);
+            setMobileNavOpen(false);
+          }}
+        >
+          <Sparkles size={18} /> AI Insights
+        </button>
+        <button
+          type="button"
+          className={`nav-item ${page === "settings" ? "active" : ""}`}
+          onClick={() => {
+            setPage("settings");
+            setSelected(null);
+            setMobileNavOpen(false);
+          }}
+        >
+          <Settings size={18} /> Settings
+        </button>
             </nav>
 
             <div className="mobile-drawer-bottom">
@@ -1124,6 +1489,16 @@ function App() {
                   ? "Supplier profile"
                   : page === "dashboard"
                   ? "Overview"
+                  : page === "decisions"
+                  ? "Automated Decision Center"
+                  : page === "risk"
+                  ? "Risk Assessment"
+                  : page === "documents"
+                  ? "Documents"
+                  : page === "insights"
+                  ? "AI Insights"
+                  : page === "settings"
+                  ? "Settings"
                   : "Supplier directory"}
               </h1>
             </div>
@@ -1136,29 +1511,64 @@ function App() {
               <button
                 type="button"
                 className="icon-button notification"
-                aria-label={`Notifications (${notificationItems.length} actionable)`}
+                aria-label={`Notifications (${engineNotifications.unreadCount} unread, ${notificationItems.length} actionable)`}
                 aria-expanded={notifOpen}
                 aria-controls="notifications-popover"
                 aria-haspopup="dialog"
                 onClick={() => setNotifOpen((prev) => !prev)}
               >
                 <Bell size={18} />
-                {notificationItems.length > 0 && <i aria-hidden="true" />}
+                {engineNotifications.unreadCount > 0 ? (
+                  <span className="notif-badge" aria-hidden="true">
+                    {engineNotifications.unreadCount}
+                  </span>
+                ) : (
+                  notificationItems.length > 0 && <i aria-hidden="true" />
+                )}
               </button>
               {notifOpen && (
                 <div
                   id="notifications-popover"
                   className="notif-popover"
                   role="dialog"
-                  aria-label="Actionable supplier alerts"
+                  aria-label="Procurement alerts"
                 >
                   <div className="notif-popover-head">
-                    <b>Actionable suppliers</b>
-                    <span className="count-badge">{notificationItems.length} ITEMS</span>
+                    <div>
+                      <b>Procurement Alerts</b>
+                      <span className="count-badge">{engineNotifications.unreadCount} UNREAD</span>
+                    </div>
+                    {engineNotifications.items.length > 0 && (
+                      <button
+                        type="button"
+                        className="text-btn"
+                        onClick={markAllNotificationsRead}
+                      >
+                        Mark all read
+                      </button>
+                    )}
                   </div>
-                  {notificationItems.length === 0 ? (
+                  {engineNotifications.items.length > 0 ? (
+                    <div className="notif-list">
+                      {engineNotifications.items.slice(0, 8).map((n) => (
+                        <button
+                          type="button"
+                          key={n.id}
+                          className={`notif-item ${n.isRead ? "read" : "unread"} sev-${n.severity || "info"}`}
+                          onClick={() => markNotificationRead(n)}
+                        >
+                          <div className="notif-item-meta">
+                            <b>{n.title}</b>
+                            <small>{new Date(n.createdAt).toLocaleString()}</small>
+                            <p>{n.message}</p>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  ) : notificationItems.length === 0 ? (
                     <div className="notif-empty">
-                      No high-risk or pending suppliers require action.
+                      No alerts yet. Evaluate a supplier to generate alerts, or resolve the
+                      high-risk and pending suppliers.
                     </div>
                   ) : (
                     <div className="notif-list">
@@ -1215,25 +1625,73 @@ function App() {
               authToken={authToken}
               origin={detailOrigin}
               historyRefreshKey={historyRefreshKey}
-              decisionBusy={decisionBusy}
               aiCache={aiCacheRef.current}
               api={api}
               notify={notify}
+              liveEvalState={liveEvalState}
+              onRunEval={(opts) => runAnimatedEvaluation(selected, opts)}
+              onAfterMutation={handleAfterEngineMutation}
               onUnauthorized={() => resetSessionAndUi("Please sign in again.")}
               onUpdateEvidenceFlag={updateEvidenceFlag}
               onBack={closeDetail}
-              onDecision={decision}
               onEdit={() => openEditModal(selected)}
+            />
+          ) : page === "decisions" ? (
+            <DecisionCenter
+              analytics={analytics}
+              decisionsList={decisionsList}
+              onOpenSupplier={(s) => openSupplier(s, "decisions")}
+              onEvaluateSupplier={(s) =>
+                runAnimatedEvaluation(s, { triggerType: "manual_evaluation", force: true })
+              }
+              onRunDemoScenarios={handleRunDemoScenarios}
+              liveEvalState={liveEvalState}
+              busyDemo={busyDemo}
             />
           ) : page === "dashboard" ? (
             <Dashboard
               stats={stats}
+              analytics={analytics}
               suppliers={dashboardSuppliers}
               loading={dashboardLoading}
               error={dashboardError}
               onRetry={() => refresh()}
               onOpen={(s) => openSupplier(s, "dashboard")}
               onAll={() => setPage("suppliers")}
+              onDecisionCenter={() => setPage("decisions")}
+            />
+          ) : page === "risk" ? (
+            <RiskAssessmentPage
+              suppliers={dashboardSuppliers}
+              onOpenSupplier={(s) => openSupplier(s, "risk")}
+            />
+          ) : page === "documents" ? (
+            <DocumentsPage
+              suppliers={dashboardSuppliers}
+              initialId={docSupplierId}
+              api={api}
+              authToken={authToken}
+              notify={notify}
+              onAfterChange={() => refresh()}
+            />
+          ) : page === "insights" ? (
+            <AiInsightsPage
+              suppliers={dashboardSuppliers}
+              initialId={insightSupplierId}
+              api={api}
+              aiCache={aiCacheRef.current}
+              onOpenSupplier={(s) => openSupplier(s, "insights")}
+            />
+          ) : page === "settings" ? (
+            <SettingsPage
+              user={user}
+              onLogout={logout}
+              onGoPage={(p) => {
+                setPage(p);
+                setSelected(null);
+                setDetailOrigin(p);
+                setMobileNavOpen(false);
+              }}
             />
           ) : (
             <SupplierList
@@ -1248,10 +1706,25 @@ function App() {
               onRetry={() => loadDirectory(filters)}
               onOpen={(s) => openSupplier(s, "suppliers")}
               onAdd={openAddModal}
+              compareIds={compareIds}
+              onToggleCompare={toggleCompare}
+              onCompare={() => setCompareOpen(true)}
             />
           )}
+
         </div>
       </main>
+
+      {compareOpen && compareIds.length > 0 && (
+        <CompareModal
+          suppliers={dashboardSuppliers.filter((x) => compareIds.includes(x.id))}
+          onClose={() => setCompareOpen(false)}
+          onOpen={(s) => {
+            setCompareOpen(false);
+            openSupplier(s, "suppliers");
+          }}
+        />
+      )}
 
       {modalOpen && (
         <SupplierModal
@@ -1420,7 +1893,7 @@ function Login({ onLogin, busy, error, onClearError }) {
   );
 }
 
-function Dashboard({ stats, suppliers, loading, error, onRetry, onOpen, onAll }) {
+function Dashboard({ stats, analytics, suppliers, loading, error, onRetry, onOpen, onAll, onDecisionCenter }) {
   const risk = stats?.riskCounts || { Low: 0, Medium: 0, High: 0 };
   const total = stats?.total ?? 0;
   const lowPct = total > 0 ? (risk.Low / total) * 100 : 0;
@@ -1439,9 +1912,16 @@ function Dashboard({ stats, suppliers, loading, error, onRetry, onOpen, onAll })
           <h2>{greeting.heading}</h2>
           <p className="muted">A live view of your supplier ecosystem and emerging risk signals.</p>
         </div>
-        <button type="button" className="secondary-btn" onClick={onAll}>
-          View supplier directory <ArrowUpRight size={16} />
-        </button>
+        <div className="detail-actions">
+          <button type="button" className="secondary-btn" onClick={onAll}>
+            View supplier directory <ArrowUpRight size={16} />
+          </button>
+          {onDecisionCenter && (
+            <button type="button" className="primary-btn" onClick={onDecisionCenter}>
+              <Cpu size={15} /> Open Decision Center
+            </button>
+          )}
+        </div>
       </div>
 
       {error && (
@@ -1459,28 +1939,28 @@ function Dashboard({ stats, suppliers, loading, error, onRetry, onOpen, onAll })
           label="Total suppliers"
           value={stats?.total ?? "—"}
           icon={<Building2 />}
-          note="Across all categories"
+          note={analytics ? `${analytics.totalEvaluated ?? 0} AI-evaluated` : "Across all categories"}
           tone="blue"
         />
         <Metric
           label="Approved suppliers"
           value={stats?.approved ?? "—"}
           icon={<CheckCircle2 />}
-          note="Cleared for procurement"
+          note={analytics ? `${analytics.approvalRate ?? 0}% approval rate` : "Cleared for procurement"}
           tone="green"
         />
         <Metric
           label="Pending review"
           value={stats?.pending ?? "—"}
           icon={<Clock3 />}
-          note="Awaiting a decision"
+          note={analytics ? `${analytics.manualReviewCount ?? 0} in review queue` : "Awaiting a decision"}
           tone="amber"
         />
         <Metric
           label="High risk suppliers"
           value={stats?.highRisk ?? "—"}
           icon={<AlertTriangle />}
-          note="Require attention"
+          note={analytics ? `${analytics.rejectedCount ?? 0} rejected` : "Require attention"}
           tone="red"
         />
       </div>
@@ -1601,6 +2081,9 @@ function SupplierList({
   onRetry,
   onOpen,
   onAdd,
+  compareIds = [],
+  onToggleCompare,
+  onCompare,
 }) {
   return (
     <>
@@ -1615,9 +2098,16 @@ function SupplierList({
           </h2>
           <p className="muted">Search, assess and manage your supplier relationships.</p>
         </div>
-        <button type="button" className="primary-btn" onClick={onAdd}>
-          <Plus size={17} /> Add supplier
-        </button>
+        <div className="detail-actions">
+          {compareIds.length > 0 && (
+            <button type="button" className="secondary-btn" onClick={onCompare}>
+              <ArrowLeftRight size={16} /> Compare ({compareIds.length})
+            </button>
+          )}
+          <button type="button" className="primary-btn" onClick={onAdd}>
+            <Plus size={17} /> Add supplier
+          </button>
+        </div>
       </div>
 
       <div className="filter-bar">
@@ -1686,7 +2176,16 @@ function SupplierList({
             Updating supplier directory...
           </div>
         )}
-        <SupplierTable suppliers={suppliers} onOpen={onOpen} />
+        <SupplierTable
+          suppliers={suppliers}
+          onOpen={onOpen}
+          compareIds={compareIds}
+          onToggleCompare={onToggleCompare}
+        />
+        <div className="table-note">
+          Tick up to 3 suppliers to compare them side by side. Risk is always calculated by the
+          backend rules engine.
+        </div>
         {!loading && !error && !suppliers.length && (
           <div className="empty-state">
             {filtersActive
@@ -1699,12 +2198,17 @@ function SupplierList({
   );
 }
 
-function SupplierTable({ suppliers, onOpen }) {
+function SupplierTable({ suppliers, onOpen, compareIds = [], onToggleCompare }) {
   return (
     <div className="table-scroll">
       <table>
         <thead>
           <tr>
+            {onToggleCompare && (
+              <th aria-label="Compare">
+                <span className="sr-only">Compare</span>
+              </th>
+            )}
             <th>SUPPLIER</th>
             <th>CATEGORY</th>
             <th>RISK SCORE</th>
@@ -1729,6 +2233,16 @@ function SupplierTable({ suppliers, onOpen }) {
                 }
               }}
             >
+              {onToggleCompare && (
+                <td onClick={(e) => e.stopPropagation()}>
+                  <input
+                    type="checkbox"
+                    aria-label={`Select ${s.name} to compare`}
+                    checked={compareIds.includes(s.id)}
+                    onChange={() => onToggleCompare(s.id)}
+                  />
+                </td>
+              )}
               <td>
                 <div className="supplier-cell">
                   <div className="supplier-logo">{getInitials(s.name)}</div>
@@ -1786,16 +2300,16 @@ function SupplierDetail({
   authToken,
   origin,
   historyRefreshKey,
-  decisionBusy,
   aiCache,
   api,
   notify,
+  liveEvalState,
+  onRunEval,
+  onAfterMutation,
   onUnauthorized,
   onUpdateEvidenceFlag,
   onBack,
-  onDecision,
-  onEdit,
-}) {
+  onEdit,}) {
   const [history, setHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState("");
@@ -1810,12 +2324,24 @@ function SupplierDetail({
   const [docActionError, setDocActionError] = useState("");
   const [flagBusyKey, setFlagBusyKey] = useState("");
   const [flagError, setFlagError] = useState("");
+  // Decision-engine graft (Member 3): automated evaluation, audit history and manual overrides.
+  const [evalDetail, setEvalDetail] = useState(null);
+  const [auditHistory, setAuditHistory] = useState(null);
+  const [evalError, setEvalError] = useState("");
+  const [triggerType, setTriggerType] = useState("admin_re_evaluation");
+  const [overrideModal, setOverrideModal] = useState(null);
+  const [overrideReason, setOverrideReason] = useState("");
+  const [overrideComment, setOverrideComment] = useState("");
+  const [submittingDecision, setSubmittingDecision] = useState(false);
 
   const historyAbortRef = useRef(null);
   const blobUrlTimersRef = useRef([]);
   const canReview = userRole === "admin" || userRole === "manager";
   const breakdown = useMemo(() => buildRiskBreakdown(s), [s]);
   const hasMandatoryOverride = s.risk === "High" && s.score < 60;
+  const evaluation = evalDetail?.evaluation;
+  const activeDecision = evaluation?.final_decision || evaluation?.decision || "PENDING EVALUATION";
+  const currentRecommendation = evaluation?.ai_recommendation || evaluation?.decision || null;
 
   const loadHistory = useCallback(async () => {
     if (historyAbortRef.current) {
@@ -1871,6 +2397,30 @@ function SupplierDetail({
       }
     };
   }, [loadHistory, s.status, s.score, historyRefreshKey]);
+
+  // Automated evaluation + immutable audit history (decision engine). Reloads whenever the
+  // parent refreshes history (after evaluation, manual decision, upload or verification).
+  useEffect(() => {
+    let live = true;
+    setEvalError("");
+    Promise.all([
+      api(`/suppliers/${s.id}/evaluation`),
+      api(`/suppliers/${s.id}/audit-history`),
+    ])
+      .then(([ev, audit]) => {
+        if (!live) return;
+        setEvalDetail(ev);
+        setAuditHistory(audit);
+      })
+      .catch((err) => {
+        if (live && !err.isAuthError) {
+          setEvalError(err.message || "Failed to load automated evaluation.");
+        }
+      });
+    return () => {
+      live = false;
+    };
+  }, [api, s.id, historyRefreshKey]);
 
   const handleDocumentsLoaded = useCallback(
     (payload) => {
@@ -1977,6 +2527,7 @@ function SupplierDetail({
         prev.map((item) => (item.id === doc.id ? { ...item, ...updatedDoc } : item))
       );
       setDocRefreshTrigger((prev) => prev + 1);
+      setHistoryRefreshKey((prev) => prev + 1);
       notify(
         `${doc.docLabel || "Document"} status updated to ${updatedDoc.status}.`,
         "success"
@@ -2010,21 +2561,46 @@ function SupplierDetail({
     }
   };
 
-  const submitDecision = async (action) => {
-    if (decisionBusy || !canReview) return;
+  async function submitEngineDecision(endpoint, { reason = "", comment = "" } = {}) {
+    setSubmittingDecision(true);
     setDecisionError("");
     try {
-      const ok = await onDecision(action, decisionNote);
-      if (ok) {
-        setDecisionNote("");
-        setConfirmReject(false);
-      }
+      await api(`/suppliers/${encodeURIComponent(s.id)}/${endpoint}`, {
+        method: "POST",
+        body: JSON.stringify({ reason, comment }),
+      });
+      notify("Supplier decision recorded in audit trail.", "success");
+      await onAfterMutation();
+      return true;
     } catch (err) {
       if (!err.isAuthError) {
         setDecisionError(err.message || "Unable to record decision.");
       }
+      return false;
+    } finally {
+      setSubmittingDecision(false);
     }
-  };
+  }
+
+  function handleDecisionClick(targetDecision, endpoint) {
+    const isOverride = Boolean(currentRecommendation && currentRecommendation !== targetDecision);
+    if (isOverride) {
+      setOverrideModal({ targetDecision, endpoint });
+      setOverrideReason(decisionNote.trim() || "");
+      setOverrideComment("");
+      return;
+    }
+    submitEngineDecision(endpoint, {
+      reason: decisionNote.trim() || "Aligned with automated evaluation.",
+      comment: "",
+    }).then((ok) => {
+      if (ok) {
+        setDecisionNote("");
+        setConfirmReject(false);
+      }
+    });
+  }
+
 
   return (
     <>
@@ -2045,13 +2621,46 @@ function SupplierDetail({
         </div>
         <div className="detail-actions">
           <StatusBadge status={s.status} />
+          <span className={`decision-pill ${decisionTone(activeDecision)}`}>{activeDecision}</span>
           {canReview && (
-            <button type="button" className="secondary-btn" onClick={onEdit}>
-              Edit assessment
-            </button>
+            <>
+              <button type="button" className="secondary-btn" onClick={onEdit}>
+                Edit assessment
+              </button>
+              <select
+                className="trigger-select"
+                value={triggerType}
+                onChange={(e) => setTriggerType(e.target.value)}
+                aria-label="Re-evaluation trigger"
+              >
+                <option value="admin_re_evaluation">Admin reassessment</option>
+                <option value="compliance_alert">Compliance alert</option>
+                <option value="certification_expiry">Certification expiry check</option>
+              </select>
+              <button
+                type="button"
+                className="primary-btn"
+                disabled={liveEvalState?.running}
+                onClick={() => onRunEval({ triggerType, force: true })}
+              >
+                <RefreshCw size={15} /> {liveEvalState?.running ? "Evaluating..." : "Re-evaluate AI"}
+              </button>
+            </>
           )}
         </div>
       </div>
+
+      {(liveEvalState?.supplierId === s.id ||
+        liveEvalState?.lastResult?.supplier?.id === s.id) && (
+        <LiveEvaluationStepper
+          activeStageIndex={liveEvalState.stageIndex}
+          running={liveEvalState.running && liveEvalState.supplierId === s.id}
+          supplierName={liveEvalState.supplierName}
+          lastResult={
+            liveEvalState.lastResult?.supplier?.id === s.id ? liveEvalState.lastResult : null
+          }
+        />
+      )}
 
       <div className="detail-grid">
         <section className="panel assessment-card">
@@ -2188,6 +2797,40 @@ function SupplierDetail({
           </section>
 
           <section className="panel">
+            <div className="eyebrow">7-DOMAIN PROFILE SNAPSHOT</div>
+            <h3>Enterprise Attributes</h3>
+            <DataRow
+              label="Financial / Credit"
+              value={`${s.financialStability} (${s.creditRating || "BBB"})`}
+            />
+            <DataRow
+              label="Revenue / Debt"
+              value={`${s.annualRevenue || "Stable"} / ${s.debtLevel || "Moderate"}`}
+            />
+            <DataRow
+              label="Delivery / Capacity"
+              value={`${s.deliveryScore}% / ${s.productionCapacity || "Adequate"}`}
+            />
+            <DataRow
+              label="Complaints / Defect"
+              value={`${s.qualityComplaints} / ${s.defectRate ?? 1}%`}
+            />
+            <DataRow
+              label="Cybersecurity"
+              value={`${s.dataProtectionPractices || "Standard"} (${s.securityCertifications || "None"})`}
+            />
+            <DataRow
+              label="ESG / Environmental"
+              value={`${s.environmentalCompliance || "Compliant"} (ESG ${s.esgScore ?? 72})`}
+            />
+            <DataRow
+              label="Reputation"
+              value={`${s.yearsInOperation ?? 6} yrs · ${s.verifiedCustomerReviews ?? 4.1}/5`}
+            />
+            <DataRow label="Compliance" value={s.complianceStatus} />
+          </section>
+
+          <section className="panel">
             <div className="eyebrow">CONTACT DETAILS</div>
             <h3>Supplier contact</h3>
             <DataRow label="Contact person" value={s.contactName || "—"} />
@@ -2196,6 +2839,130 @@ function SupplierDetail({
           </section>
         </div>
       </div>
+
+      <section className="panel assessment-card" aria-label="Automated decision engine evaluation">
+        <div className="panel-heading">
+          <div>
+            <div className="eyebrow">AUTOMATED 7-DOMAIN DECISION ENGINE</div>
+            <h3>AI Evaluation &amp; Deterministic Risk</h3>
+          </div>
+          <div className="detail-actions">
+            <span className="subtle-tag">
+              {evaluation?.source === "gemini"
+                ? `Gemini (${evaluation.model})`
+                : "Deterministic / Rules Fallback"}
+            </span>
+            <span className={`decision-pill ${decisionTone(activeDecision)}`}>{activeDecision}</span>
+          </div>
+        </div>
+
+        {evalError && (
+          <div className="inline-banner error" role="alert">
+            <AlertCircle size={16} />
+            <span>{evalError}</span>
+          </div>
+        )}
+
+        {!evaluation && !evalError && (
+          <p className="muted">Loading the automated evaluation for this supplier…</p>
+        )}
+
+        {evaluation && (
+          <>
+            <div className="score-display dual">
+              <div className={`score-circle ${decisionTone(activeDecision)}`}>
+                <b>{evaluation.overall_score ?? "—"}</b>
+                <small>/ 100</small>
+              </div>
+              <div>
+                <h2>{activeDecision}</h2>
+                <p className="muted">
+                  Quality/Compliance Score: <b>{evaluation.overall_score ?? "—"}/100</b> · Risk
+                  Index: <b>{s.score}/100</b> · Confidence:{" "}
+                  <b>{evaluation.confidence ? `${Math.round(evaluation.confidence * 100)}%` : "—"}</b>
+                </p>
+                <small className="muted">Policy {evaluation.policy_version || "SG-POLICY-2026.1"}</small>
+              </div>
+            </div>
+
+            <div className="recommendation">
+              <div>
+                <Sparkles size={16} />
+                <b>AI Explanation &amp; Decision Rationale</b>
+              </div>
+              <p>{evaluation.ai_summary || evaluation.decision_reason}</p>
+            </div>
+
+            <div style={{ marginTop: 18 }}>
+              <h4>Category-Wise Risk &amp; Readiness Scores</h4>
+              <CategoryScoreBars categoryScores={evaluation.category_scores} />
+            </div>
+
+            <div className="findings-grid">
+              <div className="finding-box positive">
+                <div className="eyebrow">POSITIVE FINDINGS</div>
+                {(evaluation.positive_findings || []).length ? (
+                  <ul>
+                    {evaluation.positive_findings.map((f, i) => (
+                      <li key={i}>{f}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <small className="muted">None recorded.</small>
+                )}
+              </div>
+              <div className="finding-box negative">
+                <div className="eyebrow">NEGATIVE FINDINGS</div>
+                {(evaluation.negative_findings || []).length ? (
+                  <ul>
+                    {evaluation.negative_findings.map((f, i) => (
+                      <li key={i}>{f}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <small className="muted">No adverse findings.</small>
+                )}
+              </div>
+            </div>
+
+            {((evaluation.missing_documents || []).length > 0 ||
+              (evaluation.missing_information || []).length > 0 ||
+              (evaluation.conflicting_information || []).length > 0) && (
+              <div className="finding-box warning" style={{ marginTop: 12 }}>
+                <div className="eyebrow">
+                  MISSING &amp; CONFLICTING INFORMATION (TRIGGERS MANUAL REVIEW)
+                </div>
+                <ul>
+                  {(evaluation.missing_documents || []).map((d, i) => (
+                    <li key={`md-${i}`}>Missing mandatory document: {d}</li>
+                  ))}
+                  {(evaluation.missing_information || []).map((m, i) => (
+                    <li key={`mi-${i}`}>{m}</li>
+                  ))}
+                  {(evaluation.conflicting_information || []).map((c, i) => (
+                    <li key={`ci-${i}`}>Conflict: {c}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {(evaluation.evidence_references || []).length > 0 && (
+              <div style={{ marginTop: 16 }}>
+                <h4>Evidence References</h4>
+                <div className="evidence-list">
+                  {evaluation.evidence_references.map((ev, idx) => (
+                    <div className="evidence-row" key={idx}>
+                      <span className={`verif-tag ${ev.verification}`}>{ev.verification}</span>
+                      <b>{ev.source}</b>
+                      <span>{ev.detail}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </section>
 
       <AiExplanationPanel supplier={s} api={api} aiCache={aiCache} />
 
@@ -2274,6 +3041,7 @@ function SupplierDetail({
                     : doc.status === "Uploaded"
                     ? "uploaded"
                     : "pending";
+                const ext = (evalDetail?.extractions || []).find((x) => x.docType === doc.docType);
 
                 return (
                   <div className="doc-review-row" key={doc.docType}>
@@ -2289,6 +3057,23 @@ function SupplierDetail({
                             }`
                           : "No file uploaded for this slot yet."}
                       </small>
+                      {ext && (
+                        <small className="doc-ext-meta">
+                          Detected: <b>{ext.detectedDocType || "—"}</b> · Reg ID:{" "}
+                          <b>{ext.extractedRegistration || "—"}</b> · Expiry:{" "}
+                          <b className={ext.isExpired ? "text-red" : ""}>
+                            {ext.extractedExpiryDate || "None found"}
+                            {ext.isExpired ? " (EXPIRED)" : ""}
+                          </b>{" "}
+                          · Verification: <b>{ext.verificationState}</b>
+                          {ext.inconsistencies?.length > 0 && (
+                            <span className="text-red">
+                              {" "}
+                              · Inconsistencies: {ext.inconsistencies.join(" ")}
+                            </span>
+                          )}
+                        </small>
+                      )}
                     </div>
 
                     <div className="doc-review-actions">
@@ -2337,39 +3122,40 @@ function SupplierDetail({
       <section className="panel decision-panel">
         <div className="decision-header">
           <div>
-            <div className="eyebrow">PROCUREMENT DECISION</div>
-            <h3>Review and take action</h3>
+            <div className="eyebrow">ADMINISTRATOR CONTROLS</div>
+            <h3>Approve, Reject, Request Review, or Override AI</h3>
             <p className="muted">
-              Record an approval, rejection, or document request with an optional audit note.
+              AI recommends <b>{currentRecommendation || "Pending evaluation"}</b>. Record an
+              approval, rejection, or manual-review request with an optional audit note.
+              {userRole !== "admin" &&
+                " Overriding the AI recommendation requires an Administrator role."}
             </p>
           </div>
           <div className="decision-buttons">
             <button
               type="button"
               className="secondary-btn"
-              disabled={!canReview || decisionBusy}
-              onClick={() => submitDecision("Documents requested")}
+              disabled={!canReview || submittingDecision}
+              onClick={() => handleDecisionClick("NEEDS MANUAL REVIEW", "request-review")}
             >
-              <FileCheck2 size={16} />{" "}
-              {decisionBusy ? "Submitting..." : "Request documents"}
+              <FileCheck2 size={16} /> Request Review / Docs
             </button>
             <button
               type="button"
               className="danger-btn"
-              disabled={!canReview || decisionBusy}
+              disabled={!canReview || submittingDecision}
               onClick={() => setConfirmReject(true)}
             >
-              Reject supplier
+              <XCircle size={16} /> Reject supplier
             </button>
             <button
               type="button"
               className="primary-btn"
-              disabled={!canReview || decisionBusy || s.risk === "High"}
-              title={s.risk === "High" ? "Resolve high-risk flags before approval" : ""}
-              onClick={() => submitDecision("Approved")}
+              disabled={!canReview || submittingDecision}
+              onClick={() => handleDecisionClick("APPROVED", "approve")}
             >
               <CheckCircle2 size={16} />{" "}
-              {decisionBusy ? "Submitting..." : "Approve supplier"}
+              {submittingDecision ? "Submitting..." : "Approve supplier"}
             </button>
           </div>
         </div>
@@ -2380,9 +3166,9 @@ function SupplierDetail({
             id="decision-note"
             rows={2}
             value={decisionNote}
-            disabled={!canReview || decisionBusy}
+            disabled={!canReview || submittingDecision}
             onChange={(e) => setDecisionNote(e.target.value)}
-            placeholder="Add context for the audit log (e.g., missing GST evidence, conditional approval rationale, or rejection reason)..."
+            placeholder="Add context for the audit log (e.g., missing GST evidence, conditional approval rationale, or rejection reason). Required when overriding the AI recommendation..."
           />
         </div>
 
@@ -2390,8 +3176,9 @@ function SupplierDetail({
           <div className="decision-hint warning" role="note">
             <AlertTriangle size={15} />
             <span>
-              Approval is disabled while this supplier is classified as High risk. Resolve the
-              flagged risks or missing mandatory documents before approving.
+              High risk: approving against the AI recommendation is an administrator override and
+              requires a written justification (mandatory compliance guardrail). Aligning with the
+              recommendation never bypasses verification.
             </span>
           </div>
         )}
@@ -2408,14 +3195,15 @@ function SupplierDetail({
             <div>
               <b>Confirm rejecting {s.name}?</b>
               <p className="muted">
-                This will mark the supplier as Rejected and log the decision in the audit trail.
+                This will record a REJECTED decision in the audit trail. If this differs from the
+                AI recommendation, an administrator override reason is required.
               </p>
             </div>
             <div className="reject-confirm-actions">
               <button
                 type="button"
                 className="secondary-btn compact-btn"
-                disabled={decisionBusy}
+                disabled={submittingDecision}
                 onClick={() => setConfirmReject(false)}
               >
                 Cancel
@@ -2423,10 +3211,10 @@ function SupplierDetail({
               <button
                 type="button"
                 className="danger-btn compact-btn"
-                disabled={decisionBusy}
-                onClick={() => submitDecision("Rejected")}
+                disabled={submittingDecision}
+                onClick={() => handleDecisionClick("REJECTED", "reject")}
               >
-                {decisionBusy ? "Rejecting..." : "Confirm rejection"}
+                {submittingDecision ? "Rejecting..." : "Confirm rejection"}
               </button>
             </div>
           </div>
@@ -2439,6 +3227,46 @@ function SupplierDetail({
           </div>
         )}
       </section>
+
+
+      {auditHistory?.evaluations?.length > 0 && (
+        <section className="panel history-panel" aria-label="Evaluation audit trail">
+          <div className="panel-heading" style={{ marginBottom: 10 }}>
+            <div>
+              <div className="eyebrow">IMMUTABLE AUDIT TRAIL</div>
+              <h3>Automated evaluation history</h3>
+            </div>
+            <span className="subtle-tag">{auditHistory.evaluations.length} RECORD(S)</span>
+          </div>
+          {(auditHistory.evaluations || []).map((ev) => (
+            <div className="history-row detailed" key={`ev-${ev.id}`}>
+              <div>
+                <span className={`decision-pill sm ${decisionTone(ev.final_decision)}`}>
+                  {ev.final_decision}
+                </span>
+                {ev.is_override && (
+                  <span className="override-tag">
+                    <Lock size={11} /> Override
+                  </span>
+                )}
+              </div>
+              <div className="history-body">
+                <b>
+                  Score {ev.overall_score}/100 ({ev.risk_level}) · AI: {ev.ai_recommendation}
+                </b>
+                <small>
+                  Trigger: {ev.trigger_type} · Actor: {ev.actor} · Policy: {ev.policy_version}
+                  {ev.override_reason ? ` · Override reason: "${ev.override_reason}"` : ""}
+                </small>
+                <p>{ev.decision_reason}</p>
+              </div>
+              <small className="history-time">
+                {ev.evaluation_date ? new Date(ev.evaluation_date).toLocaleString() : "—"}
+              </small>
+            </div>
+          ))}
+        </section>
+      )}
 
       <section className="panel history-panel">
         <div className="panel-heading">
@@ -2489,6 +3317,93 @@ function SupplierDetail({
           </div>
         )}
       </section>
+      {overrideModal && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setOverrideModal(null);
+          }}
+        >
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="override-title">
+            <div className="modal-head">
+              <div>
+                <div className="eyebrow">MANDATORY OVERRIDE AUDIT</div>
+                <h2 id="override-title">
+                  Override AI Recommendation → {overrideModal.targetDecision}
+                </h2>
+                <p className="muted">
+                  Current AI recommendation is <b>{currentRecommendation}</b>.
+                  {userRole !== "admin"
+                    ? " Only Administrators can submit overrides."
+                    : " A written justification is required for compliance auditing."}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setOverrideModal(null)}
+                aria-label="Close dialog"
+              >
+                <X size={19} />
+              </button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const ok = await submitEngineDecision(overrideModal.endpoint, {
+                  reason: overrideReason,
+                  comment: overrideComment,
+                });
+                if (ok) {
+                  setOverrideModal(null);
+                  setDecisionNote("");
+                  setConfirmReject(false);
+                }
+              }}
+            >
+              <Field label="Override reason" htmlFor="override-reason" required>
+                <input
+                  id="override-reason"
+                  value={overrideReason}
+                  onChange={(e) => setOverrideReason(e.target.value)}
+                  required
+                  placeholder="Provide specific evidence or executive sign-off reason..."
+                />
+              </Field>
+              <div style={{ marginTop: 12 }}>
+                <Field label="Additional administrator comments" htmlFor="override-comment">
+                  <input
+                    id="override-comment"
+                    value={overrideComment}
+                    onChange={(e) => setOverrideComment(e.target.value)}
+                    placeholder="Optional follow-up notes or conditions..."
+                  />
+                </Field>
+              </div>
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  className="secondary-btn"
+                  onClick={() => setOverrideModal(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="primary-btn"
+                  disabled={submittingDecision || !overrideReason.trim() || userRole !== "admin"}
+                >
+                  {userRole !== "admin"
+                    ? "Admin Role Required"
+                    : submittingDecision
+                    ? "Recording..."
+                    : "Confirm Override"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </>
   );
 }
@@ -2995,6 +3910,619 @@ function Field({ label, htmlFor, required, error, children }) {
           {error}
         </small>
       )}
+    </div>
+  );
+}
+
+/* ===== Decision-engine workspace pages (Risk / Documents / AI Insights / Settings / Compare) =====
+   Integrated from the Member 3 branch into the Member 2 application shell. These pages reuse
+   Member 2 helpers (buildRiskBreakdown, AiExplanationPanel, getInitials, readLandingPage) and
+   receive Member 2's authenticated `api`/`notify` callbacks as props. */
+const DOC_FLAGS = [
+  ["gstSubmitted", "GST registration"],
+  ["licenceSubmitted", "Business licence"],
+  ["certificationsSubmitted", "Required certifications"],
+];
+const DOC_LABELS = {
+  gst_certificate: "GST Registration Certificate",
+  business_licence: "Business Licence",
+  required_certifications: "Required Certifications",
+};
+const getMissingDocs = (s) => DOC_FLAGS.filter(([k]) => !s[k]).map(([, l]) => l);
+const formatDocDate = (iso) => {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return isNaN(d) ? "—" : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+};
+
+function ScoreRing({ supplier, size = 190 }) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    const t = requestAnimationFrame(() => setMounted(true));
+    return () => cancelAnimationFrame(t);
+  }, []);
+  const r = 80;
+  const c = 2 * Math.PI * r;
+  const pct = Math.max(0, Math.min(100, supplier.score)) / 100;
+  const color =
+    supplier.risk === "High" ? "var(--red)" : supplier.risk === "Medium" ? "var(--amber)" : "var(--green)";
+  return (
+    <div
+      className="score-ring"
+      style={{ width: size, height: size }}
+      role="img"
+      aria-label={`Risk score ${supplier.score} of 100, ${supplier.risk} risk`}
+    >
+      <svg viewBox="0 0 190 190" width={size} height={size}>
+        <circle cx="95" cy="95" r={r} className="ring-track" />
+        <circle
+          cx="95"
+          cy="95"
+          r={r}
+          className="ring-value"
+          stroke={color}
+          strokeDasharray={c}
+          strokeDashoffset={mounted ? c * (1 - pct) : c}
+        />
+      </svg>
+      <div className="ring-center">
+        <b>{supplier.score}</b>
+        <small>/ 100</small>
+      </div>
+    </div>
+  );
+}
+
+function RiskAssessmentPage({ suppliers, onOpenSupplier }) {
+  const [pick, setPick] = useState(null);
+  const s = suppliers.find((x) => x.id === pick) || suppliers.find((x) => x.risk === "High") || suppliers[0];
+  if (!suppliers.length)
+    return (
+      <div className="empty-state">
+        No suppliers to assess yet. Add a supplier first — the risk engine scores it automatically on save.
+      </div>
+    );
+  const breakdown = buildRiskBreakdown(s);
+  const factors = breakdown.dimensions;
+  const missing = breakdown.missingDocs;
+  return (
+    <div className="page-enter">
+      <div className="page-head">
+        <div>
+          <div className="eyebrow">RISK ASSESSMENT</div>
+          <h2>Deterministic risk scoring</h2>
+          <p className="muted">
+            Scores are computed by the backend rules engine from recorded evidence. This page
+            visualises that official result — it never recalculates it.
+          </p>
+        </div>
+        <label className="field inline-field">
+          <span>Supplier</span>
+          <select value={s.id} onChange={(e) => setPick(Number(e.target.value))}>
+            {suppliers.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name} — {x.risk} ({x.score})
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {missing.length > 0 && s.risk === "High" && (
+        <div className="override-banner" role="alert">
+          <AlertTriangle size={22} />
+          <div>
+            <b>Mandatory-document override:</b> {missing.join(", ")} not submitted. The rules engine
+            forces <b>High</b> risk whenever any mandatory document is missing.
+          </div>
+        </div>
+      )}
+      <div className="risk-layout">
+        <section className="panel risk-hero">
+          <div className="eyebrow">OFFICIAL SCORE · BACKEND RESULT</div>
+          <ScoreRing supplier={s} size={240} />
+          <RiskBadge risk={s.risk} />
+          <p className="muted center">{s.name} · {s.category}</p>
+          <div className="score-bands-mini vertical">
+            <span className="on-low">0–29 Low</span>
+            <span className="on-med">30–59 Medium</span>
+            <span className="on-high">60–100 High</span>
+          </div>
+          <button type="button" className="secondary-btn" onClick={() => onOpenSupplier(s)}>
+            Open full supplier profile <ArrowUpRight size={15} />
+          </button>
+        </section>
+        <section className="panel">
+          <div className="eyebrow">FACTOR BREAKDOWN</div>
+          <h3>Contributing factors</h3>
+          <p className="muted">
+            Points shown use the published engine weights so you can audit the official{" "}
+            <b>{s.score}</b> — the backend result at left remains authoritative.
+          </p>
+          <div className="factor-list big">
+            {factors.map((f) => (
+              <div className="factor-row" key={f.key}>
+                <div className="factor-meta">
+                  <span>{f.label}</span>
+                  <small>{f.detail}</small>
+                </div>
+                <div className="factor-bar">
+                  <i
+                    style={{
+                      width: `${f.max ? (f.points / f.max) * 100 : 0}%`,
+                      background:
+                        f.points === 0
+                          ? "var(--green)"
+                          : f.points >= f.max * 0.7
+                          ? "var(--red)"
+                          : "var(--amber)",
+                    }}
+                  />
+                </div>
+                <b className="factor-pts">
+                  {f.points}
+                  <span>/{f.max} pts</span>
+                </b>
+              </div>
+            ))}
+          </div>
+          <div className="panel-subhead">Assessment reasons (backend)</div>
+          <div className="reason-list">
+            {(s.reasons || []).map((r, i) => (
+              <div className="reason" key={i}>
+                <span className={`reason-dot ${r.severity}`} />
+                {r.text}
+              </div>
+            ))}
+          </div>
+          <div className="recommendation">
+            <div>
+              <Activity size={16} />
+              <b>Recommended next step</b>
+            </div>
+            <p>{s.recommendation}</p>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function AiInsightsPage({ suppliers, initialId, api, aiCache, onOpenSupplier }) {
+  const [pick, setPick] = useState(initialId || null);
+  useEffect(() => {
+    if (initialId) setPick(initialId);
+  }, [initialId]);
+  const supplier = suppliers.find((x) => x.id === pick) || suppliers[0];
+  if (!suppliers.length)
+    return (
+      <div className="empty-state">
+        No suppliers yet. Add a supplier, then review its AI explanation here.
+      </div>
+    );
+  return (
+    <div className="page-enter">
+      <div className="page-head">
+        <div>
+          <div className="eyebrow">AI INSIGHTS</div>
+          <h2>Explainable risk, in plain language</h2>
+          <p className="muted">
+            Gemini explains the deterministic assessment. It cannot change the score, the risk
+            band, or the recommendation.
+          </p>
+        </div>
+        <label className="field inline-field">
+          <span>Supplier</span>
+          <select value={supplier.id} onChange={(e) => setPick(Number(e.target.value))}>
+            {suppliers.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name} — {x.risk} ({x.score})
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="insights-layout">
+        <section className="panel risk-hero compact">
+          <ScoreRing supplier={supplier} size={170} />
+          <RiskBadge risk={supplier.risk} />
+          <p className="muted center">{supplier.name}</p>
+          <button type="button" className="secondary-btn" onClick={() => onOpenSupplier(supplier)}>
+            Open supplier profile <ArrowUpRight size={15} />
+          </button>
+        </section>
+        <AiExplanationPanel supplier={supplier} api={api} aiCache={aiCache} />
+      </div>
+    </div>
+  );
+}
+
+async function downloadDocumentFile(supplierId, doc, authToken) {
+  const token = authToken || localStorage.getItem("sg_token");
+  const res = await fetch(
+    `/api/suppliers/${encodeURIComponent(supplierId)}/documents/${encodeURIComponent(doc.id)}/download`,
+    { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+  );
+  if (!res.ok) {
+    const d = await res.json().catch(() => ({}));
+    throw new Error(d.error || "Download failed.");
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = sanitizeDownloadFilename(doc.originalName, doc.docType);
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function DocumentsPage({ suppliers, initialId, api, authToken, notify, onAfterChange }) {
+  const [supplierId, setSupplierId] = useState(initialId || null);
+  const [docs, setDocs] = useState(null);
+  const [docErr, setDocErr] = useState("");
+  const [refreshTick, setRefreshTick] = useState(0);
+  const [verifyingId, setVerifyingId] = useState(null);
+  const supplier = suppliers.find((x) => x.id === supplierId) || suppliers[0];
+  useEffect(() => {
+    if (initialId) setSupplierId(initialId);
+  }, [initialId]);
+  useEffect(() => {
+    if (!supplier?.id) return;
+    let live = true;
+    api(`/suppliers/${supplier.id}/documents`)
+      .then((d) => {
+        if (live) {
+          setDocs(Array.isArray(d) ? d : d.documents || []);
+          setDocErr("");
+        }
+      })
+      .catch((e) => {
+        if (live && !e.isAuthError) {
+          setDocErr(e.message);
+          setDocs([]);
+        }
+      });
+    return () => {
+      live = false;
+    };
+  }, [api, supplier?.id, refreshTick]);
+  const counts = { Missing: 0, Uploaded: 0, Verified: 0 };
+  (docs || []).forEach((d) => {
+    if (counts[d.status] !== undefined) counts[d.status]++;
+  });
+  const pendingVerify = (docs || []).filter((d) => d.status === "Uploaded");
+  const verifiedDocs = (docs || []).filter((d) => d.status === "Verified");
+  const verify = async (doc) => {
+    setVerifyingId(doc.id);
+    try {
+      await api(`/suppliers/${supplier.id}/documents/${doc.id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "Verified" }),
+      });
+      notify("Document marked Verified and supplier automatically re-evaluated.", "success");
+      setRefreshTick((t) => t + 1);
+      if (onAfterChange) await onAfterChange();
+    } catch (e) {
+      if (!e.isAuthError) notify(e.message, "error");
+    } finally {
+      setVerifyingId(null);
+    }
+  };
+  if (!suppliers.length)
+    return (
+      <div className="empty-state">
+        No suppliers yet. Register a supplier, then upload its compliance documents here.
+      </div>
+    );
+  return (
+    <div className="page-enter">
+      <div className="page-head">
+        <div>
+          <div className="eyebrow">DOCUMENTS</div>
+          <h2>Compliance document workspace</h2>
+          <p className="muted">
+            Uploads start as <b>Uploaded (pending verification)</b> — nothing is marked Verified
+            until a reviewer confirms it. Verifying a document automatically re-evaluates the
+            supplier.
+          </p>
+        </div>
+        <label className="field inline-field">
+          <span>Supplier</span>
+          <select value={supplier.id} onChange={(e) => setSupplierId(Number(e.target.value))}>
+            {suppliers.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="doc-summary-row">
+        <div className="doc-summary-card missing">
+          <b>{counts.Missing}</b>
+          <span>Missing</span>
+        </div>
+        <div className="doc-summary-card uploaded">
+          <b>{counts.Uploaded}</b>
+          <span>Uploaded · pending verification</span>
+        </div>
+        <div className="doc-summary-card verified">
+          <b>{counts.Verified}</b>
+          <span>Verified</span>
+        </div>
+      </div>
+      {docErr && (
+        <div className="error-text" role="alert">
+          {docErr}
+        </div>
+      )}
+      <div className="documents-embed">
+        <DocumentUpload
+          supplierId={String(supplier.id)}
+          supplierName={supplier.name}
+          apiBaseUrl="/api"
+          authToken={authToken}
+          refreshTrigger={refreshTick}
+          onUploadSuccess={async () => {
+            notify("Document uploaded — status: Uploaded (pending verification).", "success");
+            setRefreshTick((t) => t + 1);
+            if (onAfterChange) await onAfterChange();
+          }}
+          onError={(e) => notify(e.message, "error")}
+        />
+      </div>
+      <section className="panel">
+        <div className="panel-heading">
+          <div>
+            <div className="eyebrow">VERIFICATION QUEUE</div>
+            <h3>Uploaded documents awaiting review</h3>
+          </div>
+          <span className="subtle-tag">{pendingVerify.length} PENDING</span>
+        </div>
+        {docs === null ? (
+          <p className="muted pad">Loading documents…</p>
+        ) : pendingVerify.length === 0 ? (
+          <p className="muted pad">Nothing awaiting verification for this supplier.</p>
+        ) : (
+          pendingVerify.map((d) => (
+            <div className="verify-row" key={d.id}>
+              <FileText size={18} />
+              <div className="verify-meta">
+                <b>{DOC_LABELS[d.docType] || d.docType}</b>
+                <small>
+                  {d.originalName} · uploaded by {d.uploadedBy || "—"} · {formatDocDate(d.createdAt)}
+                </small>
+              </div>
+              <span className="status-badge pending">Uploaded</span>
+              {d.id && (
+                <button
+                  type="button"
+                  className="secondary-btn sm"
+                  onClick={() =>
+                    downloadDocumentFile(supplier.id, d, authToken).catch((e) =>
+                      notify(e.message, "error")
+                    )
+                  }
+                >
+                  <Download size={14} /> Download
+                </button>
+              )}
+              <button
+                type="button"
+                className="primary-btn sm"
+                disabled={verifyingId === d.id}
+                onClick={() => verify(d)}
+              >
+                {verifyingId === d.id ? <span className="spinner" /> : <CheckCircle2 size={15} />}{" "}
+                Mark verified
+              </button>
+            </div>
+          ))
+        )}
+        {verifiedDocs.length > 0 && (
+          <>
+            <div className="panel-subhead">Verified documents</div>
+            {verifiedDocs.map((d) => (
+              <div className="verify-row" key={d.id}>
+                <CheckCircle2 size={18} className="text-green" />
+                <div className="verify-meta">
+                  <b>{DOC_LABELS[d.docType] || d.docType}</b>
+                  <small>
+                    {d.originalName} · {formatDocDate(d.createdAt)}
+                  </small>
+                </div>
+                <span className="status-badge approved">Verified</span>
+                {d.id && (
+                  <button
+                    type="button"
+                    className="secondary-btn sm"
+                    onClick={() =>
+                      downloadDocumentFile(supplier.id, d, authToken).catch((e) =>
+                        notify(e.message, "error")
+                      )
+                    }
+                  >
+                    <Download size={14} /> Download
+                  </button>
+                )}
+              </div>
+            ))}
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function SettingsPage({ user, onLogout, onGoPage }) {
+  const [landing, setLanding] = useState(() => readLandingPage());
+  const [saved, setSaved] = useState(false);
+  const applyLanding = (v) => {
+    setLanding(v);
+    try {
+      const p = JSON.parse(localStorage.getItem("sg_prefs") || "{}");
+      p.landing = v;
+      localStorage.setItem("sg_prefs", JSON.stringify(p));
+    } catch {
+      localStorage.setItem("sg_prefs", JSON.stringify({ landing: v }));
+    }
+    setSaved(true);
+    setTimeout(() => setSaved(false), 1800);
+    onGoPage(v);
+  };
+  return (
+    <div className="page-enter narrow">
+      <div className="page-head">
+        <div>
+          <div className="eyebrow">SETTINGS</div>
+          <h2>Workspace settings</h2>
+          <p className="muted">
+            Your start-page preference is stored locally in this browser (the backend has no
+            settings endpoint, so nothing here changes server data). It applies now and on your
+            next sign-in.
+          </p>
+        </div>
+      </div>
+      <section className="panel">
+        <div className="eyebrow">SIGNED-IN ACCOUNT</div>
+        <h3>Your profile</h3>
+        <div className="profile-card">
+          <div className="avatar lg">{getInitials(user.name)}</div>
+          <div>
+            <b>{user.name}</b>
+            <small>{user.email}</small>
+            <span className="role-tag">
+              {user.role === "admin" ? "Administrator" : "Procurement manager"}
+            </span>
+          </div>
+        </div>
+        <div className="data-rows">
+          <div className="data-row">
+            <span>Role</span>
+            <b>{user.role === "admin" ? "Administrator — full access" : "Procurement manager"}</b>
+          </div>
+          <div className="data-row">
+            <span>Session</span>
+            <b>Protected · sign-in token expires after 8 hours</b>
+          </div>
+          <div className="data-row">
+            <span>Permissions</span>
+            <b>Create, edit, decide, upload &amp; verify documents</b>
+          </div>
+        </div>
+        <button type="button" className="danger-btn" onClick={onLogout}>
+          <LogOut size={16} /> Sign out
+        </button>
+      </section>
+      <section className="panel">
+        <div className="eyebrow">PREFERENCES</div>
+        <h3>This browser</h3>
+        <label className="field">
+          <span>Start page after sign-in</span>
+          <select value={landing} onChange={(e) => applyLanding(e.target.value)}>
+            <option value="dashboard">Overview</option>
+            <option value="suppliers">Suppliers</option>
+            <option value="decisions">Decision Center</option>
+            <option value="risk">Risk Assessment</option>
+            <option value="documents">Documents</option>
+            <option value="insights">AI Insights</option>
+          </select>
+        </label>
+        {saved && (
+          <div className="saved-note">
+            <CheckCircle2 size={15} /> Saved — opening that page now
+          </div>
+        )}
+        <p className="muted pad">
+          Animations automatically respect your operating system&rsquo;s reduced-motion setting.
+        </p>
+      </section>
+    </div>
+  );
+}
+
+function CompareModal({ suppliers, onClose, onOpen }) {
+  const rows = [
+    ["Risk score", (s) => `${s.score} / 100`],
+    ["Risk category", (s) => s.risk],
+    ["Approval status", (s) => s.status],
+    ["Documents submitted", (s) => `${DOC_FLAGS.filter(([k]) => s[k]).length} of 3`],
+    ["Delivery performance", (s) => `${s.deliveryScore}%`],
+    ["Quality complaints", (s) => s.qualityComplaints],
+    ["Financial stability", (s) => s.financialStability],
+    ["Compliance", (s) => s.complianceStatus],
+    ["Category", (s) => s.category],
+    ["Location", (s) => s.location || "—"],
+  ];
+  return (
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="modal wide" role="dialog" aria-modal="true" aria-label="Supplier comparison">
+        <div className="modal-head">
+          <div>
+            <div className="eyebrow">SIDE BY SIDE</div>
+            <h2>Supplier comparison</h2>
+          </div>
+          <button type="button" className="icon-button" onClick={onClose} aria-label="Close dialog">
+            <X size={19} />
+          </button>
+        </div>
+        <div className="table-scroll">
+          <table className="compare-table">
+            <thead>
+              <tr>
+                <th>Attribute</th>
+                {suppliers.map((s) => (
+                  <th key={s.id}>
+                    <button type="button" className="text-btn strong" onClick={() => onOpen(s)}>
+                      {s.name} <ArrowUpRight size={14} />
+                    </button>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td className="attr">Score ring</td>
+                {suppliers.map((s) => (
+                  <td key={s.id}>
+                    <ScoreRing supplier={s} size={110} />
+                  </td>
+                ))}
+              </tr>
+              {rows.map(([label, get]) => (
+                <tr key={label}>
+                  <td className="attr">{label}</td>
+                  {suppliers.map((s) => (
+                    <td key={s.id}>
+                      {label === "Risk category" ? (
+                        <RiskBadge risk={s.risk} />
+                      ) : label === "Approval status" ? (
+                        <StatusBadge status={s.status} />
+                      ) : (
+                        get(s)
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+              <tr>
+                <td className="attr">Missing documents</td>
+                {suppliers.map((s) => (
+                  <td key={s.id}>
+                    {getMissingDocs(s).length ? getMissingDocs(s).join(", ") : "None"}
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }
