@@ -51,6 +51,7 @@ async function requestJson(baseUrl, route, options = {}) {
 test("SupplyGuard HTTP + SQLite integration workflow", async (t) => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "supplyguard-api-test-"));
   const dbPath = path.join(tempDir, "test.db");
+  const uploadsDir = path.join(tempDir, "uploads");
   const port = await getFreePort();
   const baseUrl = `http://127.0.0.1:${port}`;
 
@@ -59,6 +60,7 @@ test("SupplyGuard HTTP + SQLite integration workflow", async (t) => {
       ...process.env,
       PORT: String(port),
       DB_PATH: dbPath,
+      UPLOADS_DIR: uploadsDir,
       JWT_SECRET: "integration-test-secret",
       GEMINI_API_KEY: "",
     },
@@ -356,5 +358,80 @@ test("SupplyGuard HTTP + SQLite integration workflow", async (t) => {
     assert.equal(history.status, 200);
     assert.equal(history.body.length, 1);
     assert.equal(history.body[0].note, "Approved after clarification");
+  });
+
+  await t.test("supports safe M4 document upload, duplicate guard, replace, download, and status update", async () => {
+    const missingSupplierDocs = await requestJson(baseUrl, "/api/suppliers/9999/documents", { headers: authHeaders });
+    assert.equal(missingSupplierDocs.status, 404);
+
+    const initialDocs = await requestJson(baseUrl, "/api/suppliers/1/documents", { headers: authHeaders });
+    assert.equal(initialDocs.status, 200);
+    assert.equal(initialDocs.body.length, 3);
+    assert.ok(initialDocs.body.every((d) => d.status === "Missing"));
+
+    const pdfBytes = Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n");
+    const uploadForm = new FormData();
+    uploadForm.append("docType", "gst_certificate");
+    uploadForm.append("document", new Blob([pdfBytes], { type: "application/pdf" }), "gst-2026.pdf");
+
+    const uploadedRes = await fetch(`${baseUrl}/api/suppliers/1/documents`, {
+      method: "POST",
+      headers: authHeaders,
+      body: uploadForm,
+    });
+    assert.equal(uploadedRes.status, 201);
+    const uploaded = await uploadedRes.json();
+    assert.equal(uploaded.status, "Uploaded");
+    assert.equal(uploaded.docType, "gst_certificate");
+    assert.equal(uploaded.storedFilename, undefined);
+
+    const dupForm = new FormData();
+    dupForm.append("docType", "gst_certificate");
+    dupForm.append("document", new Blob([pdfBytes], { type: "application/pdf" }), "gst-2026.pdf");
+    const dupRes = await fetch(`${baseUrl}/api/suppliers/1/documents`, {
+      method: "POST",
+      headers: authHeaders,
+      body: dupForm,
+    });
+    assert.equal(dupRes.status, 409);
+
+    const badForm = new FormData();
+    badForm.append("docType", "business_licence");
+    badForm.append("document", new Blob([Buffer.from("MZ-fake-exe")], { type: "application/octet-stream" }), "bad.exe");
+    const badRes = await fetch(`${baseUrl}/api/suppliers/1/documents`, {
+      method: "POST",
+      headers: authHeaders,
+      body: badForm,
+    });
+    assert.equal(badRes.status, 400);
+
+    const replaceForm = new FormData();
+    replaceForm.append("docType", "gst_certificate");
+    replaceForm.append("replace", "true");
+    replaceForm.append("document", new Blob([pdfBytes], { type: "application/pdf" }), "gst-updated.pdf");
+    const replaceRes = await fetch(`${baseUrl}/api/suppliers/1/documents`, {
+      method: "POST",
+      headers: authHeaders,
+      body: replaceForm,
+    });
+    assert.equal(replaceRes.status, 201);
+    const replacedDoc = await replaceRes.json();
+    assert.equal(replacedDoc.replaced, true);
+    assert.equal(replacedDoc.status, "Uploaded");
+
+    const dlRes = await fetch(`${baseUrl}/api/suppliers/1/documents/${replacedDoc.id}/download`, {
+      headers: authHeaders,
+    });
+    assert.equal(dlRes.status, 200);
+    const dlBuf = Buffer.from(await dlRes.arrayBuffer());
+    assert.equal(dlBuf.toString("utf8"), pdfBytes.toString("utf8"));
+
+    const verifyRes = await requestJson(baseUrl, `/api/suppliers/1/documents/${replacedDoc.id}/status`, {
+      method: "PATCH",
+      headers: authHeaders,
+      body: JSON.stringify({ status: "Verified" }),
+    });
+    assert.equal(verifyRes.status, 200);
+    assert.equal(verifyRes.body.status, "Verified");
   });
 });

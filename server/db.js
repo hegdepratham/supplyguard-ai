@@ -1,6 +1,7 @@
 import Database from "better-sqlite3";
 import bcrypt from "bcryptjs";
 import { assessSupplier } from "./risk.js";
+import { DOCUMENT_TABLE_SQL } from "./documentService.js";
 
 const db = new Database(process.env.DB_PATH || "server/supplyguard.db");
 db.pragma("journal_mode = WAL");
@@ -24,6 +25,7 @@ CREATE TABLE IF NOT EXISTS decisions (
   FOREIGN KEY(supplierId) REFERENCES suppliers(id)
 );
 `);
+db.exec(DOCUMENT_TABLE_SQL);
 
 const userCount = db.prepare("SELECT COUNT(*) n FROM users").get().n;
 if (!userCount) {
