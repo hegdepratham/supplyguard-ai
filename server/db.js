@@ -2,7 +2,7 @@ import Database from "better-sqlite3";
 import bcrypt from "bcryptjs";
 import { assessSupplier } from "./risk.js";
 
-const db = new Database("server/supplyguard.db");
+const db = new Database(process.env.DB_PATH || "server/supplyguard.db");
 db.pragma("journal_mode = WAL");
 db.exec(`
 CREATE TABLE IF NOT EXISTS users (
