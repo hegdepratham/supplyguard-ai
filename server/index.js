@@ -90,11 +90,11 @@ function normalizeSupplierInput(body, existing = null) {
 
   const rawComplaints = s.qualityComplaints !== undefined ? s.qualityComplaints : existing ? existing.qualityComplaints : 0;
   if (rawComplaints === null || typeof rawComplaints === "boolean" || String(rawComplaints).trim() === "") {
-    return { error: "Quality complaints must be a non-negative number." };
+    return { error: "Quality complaints must be a non-negative integer." };
   }
   const qualityComplaints = Number(rawComplaints);
-  if (!Number.isFinite(qualityComplaints) || qualityComplaints < 0) {
-    return { error: "Quality complaints must be a non-negative number." };
+  if (!Number.isInteger(qualityComplaints) || qualityComplaints < 0) {
+    return { error: "Quality complaints must be a non-negative integer." };
   }
 
   const financialStability = String(pick("financialStability", "Moderate"));

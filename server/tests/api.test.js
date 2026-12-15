@@ -294,4 +294,67 @@ test("SupplyGuard HTTP + SQLite integration workflow", async (t) => {
     const unknownApi = await requestJson(baseUrl, "/api/does-not-exist", { headers: mgrHeaders });
     assert.equal(unknownApi.status, 404);
   });
+
+  await t.test("approves Medium-risk suppliers, rejects decimal complaints, and keeps failed decisions unchanged", async () => {
+    const decimalComplaints = await requestJson(baseUrl, "/api/suppliers", {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({
+        name: "Decimal Complaints Co",
+        registrationNumber: "REG-DEC-1",
+        category: "Other",
+        qualityComplaints: 1.5,
+      }),
+    });
+    assert.equal(decimalComplaints.status, 400);
+
+    // 2 complaints (16) + 80% delivery (8) + Moderate (8) + Under review (5) = 37 => Medium risk
+    const mediumSupplier = await requestJson(baseUrl, "/api/suppliers", {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({
+        name: "Medium Risk Co",
+        registrationNumber: "GST-MED-1",
+        category: "Fasteners",
+        gstSubmitted: true,
+        licenceSubmitted: true,
+        certificationsSubmitted: true,
+        deliveryScore: 80,
+        qualityComplaints: 2,
+        financialStability: "Moderate",
+        complianceStatus: "Under review",
+      }),
+    });
+    assert.equal(mediumSupplier.status, 201);
+    assert.equal(mediumSupplier.body.score, 37);
+    assert.equal(mediumSupplier.body.risk, "Medium");
+
+    const mediumApproved = await requestJson(baseUrl, `/api/suppliers/${mediumSupplier.body.id}/decision`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ action: "Approved", note: "Approved after clarification" }),
+    });
+    assert.equal(mediumApproved.status, 200);
+    assert.equal(mediumApproved.body.status, "Approved");
+
+    const invalidNoteAfter = await requestJson(baseUrl, `/api/suppliers/${mediumSupplier.body.id}/decision`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ action: "Rejected", note: { bad: true } }),
+    });
+    assert.equal(invalidNoteAfter.status, 400);
+
+    const unchanged = await requestJson(baseUrl, `/api/suppliers/${mediumSupplier.body.id}`, {
+      headers: authHeaders,
+    });
+    assert.equal(unchanged.status, 200);
+    assert.equal(unchanged.body.status, "Approved");
+
+    const history = await requestJson(baseUrl, `/api/suppliers/${mediumSupplier.body.id}/decisions`, {
+      headers: authHeaders,
+    });
+    assert.equal(history.status, 200);
+    assert.equal(history.body.length, 1);
+    assert.equal(history.body[0].note, "Approved after clarification");
+  });
 });

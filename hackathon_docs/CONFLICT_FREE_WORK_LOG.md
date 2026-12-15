@@ -20,7 +20,7 @@ Use this log as the single source of truth during the five-hour sprint. One pers
 | T02 |  | M2 | Dashboard and supplier detail polish | `src/main.jsx`, `src/style.css` | `feat/member-2-frontend` | NOT STARTED |  | NO |
 | T03 | 00:15 | M3 | Gemini explanation service | `server/aiService.js` (new), `server/tests/aiService.test.js`, `AI_SERVICE.md` | `feat/member-3-ai` | DONE | 16/16 unit tests passing | YES (`53fc87c`) |
 | T04 |  | M4 | Safe document upload service/component | New isolated files only | `feat/member-4-documents` | NOT STARTED |  | NO |
-| T05 |  | M5 | Risk tests and scoring validation | `server/risk.js`, own tests | `feat/member-5-risk-qa` | IN PROGRESS | Stage 1 & static audit shared; awaiting push | NO |
+| T05 | 00:15 | M5 | Risk tests and scoring validation | `server/risk.js`, `tests/risk.test.js`, `tests/M5_HANDOFF.md` | `feat/member-5-risk-qa` | DONE | 23/23 risk tests + QA audit passed | YES (`1c90903`) |
 | T06 | 00:35 | M1 | Integrate AI route and env handling | `server/index.js`, `.env.example` | `feat/member-1-backend` | DONE | `POST /api/suppliers/:id/ai-explanation` verified | YES (`63f02ce`) |
 | T07 |  | M1 | Integrate document route and DB metadata | `server/index.js`, `server/db.js` | `feat/member-1-backend` | NOT STARTED |  | NO |
 | T08 |  | M2 | Mount upload and AI panels | `src/main.jsx`, `src/style.css` | `feat/member-2-frontend` | NOT STARTED |  | NO |
