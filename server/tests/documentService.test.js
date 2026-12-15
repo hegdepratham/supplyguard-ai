@@ -484,7 +484,12 @@ test('13. getAuthorizedDocumentDownload and deleteDocument enforce supplier owne
       documentId: uploaded.id,
     });
     assert.equal(dl.document.originalName, 'licence.pdf');
-    dl.createReadStream().destroy();
+    const stream = dl.createReadStream();
+    await new Promise((resolve, reject) => {
+      stream.once('error', reject);
+      stream.once('close', resolve);
+      stream.once('open', () => stream.destroy());
+    });
 
     const del = await ctx.service.deleteDocument({
       supplierId: 'SUP-1313',

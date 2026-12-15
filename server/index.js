@@ -5,9 +5,16 @@ import express from "express";
 import cors from "cors";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
+import multer from "multer";
 import { db, enrich } from "./db.js";
 import { assessSupplier } from "./risk.js";
 import { generateRiskExplanation } from "./aiService.js";
+import {
+  createSqliteDocumentStore,
+  createDocumentService,
+  createMulterUploadMiddleware,
+  mapErrorToHttpResponse,
+} from "./documentService.js";
 
 const app = express();
 const PORT = process.env.PORT || 4000;
@@ -24,6 +31,19 @@ function managerOrAdmin(req, res, next) {
   if (!["manager", "admin"].includes(req.user.role)) return res.status(403).json({ error: "Not authorized." });
   next();
 }
+function requireSupplierExists(req, res, next) {
+  const s = db.prepare("SELECT id FROM suppliers WHERE id=?").get(req.params.id);
+  if (!s) return res.status(404).json({ error: "Supplier not found." });
+  next();
+}
+
+const documentStore = createSqliteDocumentStore(db);
+const documentService = createDocumentService({
+  store: documentStore,
+  storageDir: process.env.UPLOADS_DIR ? path.resolve(process.env.UPLOADS_DIR) : path.resolve("uploads"),
+  logger: (event, meta) => console.info(`[${event}]`, meta),
+});
+const uploadSingleDocument = createMulterUploadMiddleware(multer);
 const allSuppliers = () => db.prepare("SELECT * FROM suppliers ORDER BY id DESC").all().map(enrich);
 
 const VALID_FINANCIAL = new Set(["Good", "Moderate", "Poor"]);
@@ -209,6 +229,64 @@ app.post("/api/suppliers/:id/ai-explanation", auth, async (req, res, next) => {
     res.json(result);
   } catch (err) {
     next(err);
+  }
+});
+app.get("/api/suppliers/:id/documents", auth, requireSupplierExists, async (req, res) => {
+  try {
+    const documents = await documentService.getSupplierDocuments(req.params.id);
+    res.json(documents);
+  } catch (err) {
+    const mapped = mapErrorToHttpResponse(err);
+    res.status(mapped.statusCode).json(mapped.body);
+  }
+});
+app.post("/api/suppliers/:id/documents", auth, managerOrAdmin, requireSupplierExists, (req, res) => {
+  uploadSingleDocument(req, res, async (uploadErr) => {
+    if (uploadErr) {
+      const mapped = mapErrorToHttpResponse(uploadErr);
+      return res.status(mapped.statusCode).json(mapped.body);
+    }
+    try {
+      const uploadedDoc = await documentService.uploadDocument({
+        supplierId: req.params.id,
+        docType: req.body?.docType ?? req.body?.documentType,
+        file: req.file,
+        uploadedBy: req.user?.name || req.user?.email || req.user?.id || null,
+        replace: req.body?.replace,
+      });
+      return res.status(201).json(uploadedDoc);
+    } catch (err) {
+      const mapped = mapErrorToHttpResponse(err);
+      return res.status(mapped.statusCode).json(mapped.body);
+    }
+  });
+});
+app.get("/api/suppliers/:id/documents/:documentId/download", auth, requireSupplierExists, async (req, res) => {
+  try {
+    const { document, createReadStream } = await documentService.getAuthorizedDocumentDownload({
+      supplierId: req.params.id,
+      documentId: req.params.documentId,
+    });
+    res.setHeader("Content-Type", document.mimeType);
+    res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(document.originalName)}"`);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    createReadStream().pipe(res);
+  } catch (err) {
+    const mapped = mapErrorToHttpResponse(err);
+    res.status(mapped.statusCode).json(mapped.body);
+  }
+});
+app.patch("/api/suppliers/:id/documents/:documentId/status", auth, managerOrAdmin, requireSupplierExists, async (req, res) => {
+  try {
+    const updated = await documentService.updateDocumentStatus({
+      supplierId: req.params.id,
+      documentId: req.params.documentId,
+      status: req.body?.status,
+    });
+    res.json(updated);
+  } catch (err) {
+    const mapped = mapErrorToHttpResponse(err);
+    res.status(mapped.statusCode).json(mapped.body);
   }
 });
 app.get("/api/dashboard", auth, (_, res) => {
