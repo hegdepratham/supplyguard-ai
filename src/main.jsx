@@ -38,6 +38,7 @@ import DecisionCenter, {
   decisionTone,
 } from "./components/DecisionCenter.jsx";
 import Login, { BrandMark } from "./components/Login.jsx";
+import { API_BASE_URL } from "./apiConfig.js";
 import "./style.css";
 
 const CATEGORIES = [
@@ -633,7 +634,7 @@ function App() {
     async (path, options = {}) => {
       const { skipAuth = false, skipAuthRedirect = false, headers = {}, ...rest } = options;
       const token = skipAuth ? null : localStorage.getItem("sg_token");
-      const res = await fetch(`/api${path}`, {
+      const res = await fetch(`${API_BASE_URL}${path}`, {
         ...rest,
         headers: {
           "Content-Type": "application/json",
@@ -2347,7 +2348,7 @@ function SupplierDetail({
     try {
       const token = authToken || localStorage.getItem("sg_token");
       const res = await fetch(
-        `/api/suppliers/${encodeURIComponent(s.id)}/documents/${encodeURIComponent(doc.id)}/download`,
+        `${API_BASE_URL}/suppliers/${encodeURIComponent(s.id)}/documents/${encodeURIComponent(doc.id)}/download`,
         {
           method: "GET",
           headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -2862,7 +2863,8 @@ function SupplierDetail({
         <DocumentUpload
           supplierId={String(s.id)}
           supplierName={s.name || ""}
-          apiBaseUrl="/api"
+          apiBaseUrl={API_BASE_URL}
+          withCredentials={false}
           authToken={authToken}
           refreshTrigger={docRefreshTrigger}
           onUploadSuccess={handleUploadSuccess}
@@ -4020,7 +4022,7 @@ function AiInsightsPage({ suppliers, initialId, api, aiCache, onOpenSupplier }) 
 async function downloadDocumentFile(supplierId, doc, authToken) {
   const token = authToken || localStorage.getItem("sg_token");
   const res = await fetch(
-    `/api/suppliers/${encodeURIComponent(supplierId)}/documents/${encodeURIComponent(doc.id)}/download`,
+    `${API_BASE_URL}/suppliers/${encodeURIComponent(supplierId)}/documents/${encodeURIComponent(doc.id)}/download`,
     { headers: token ? { Authorization: `Bearer ${token}` } : {} }
   );
   if (!res.ok) {
@@ -4142,7 +4144,8 @@ function DocumentsPage({ suppliers, initialId, api, authToken, notify, onAfterCh
         <DocumentUpload
           supplierId={String(supplier.id)}
           supplierName={supplier.name}
-          apiBaseUrl="/api"
+          apiBaseUrl={API_BASE_URL}
+          withCredentials={false}
           authToken={authToken}
           refreshTrigger={refreshTick}
           onUploadSuccess={async () => {
