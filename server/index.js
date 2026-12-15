@@ -22,10 +22,73 @@ function managerOrAdmin(req, res, next) {
 }
 const allSuppliers = () => db.prepare("SELECT * FROM suppliers ORDER BY id DESC").all().map(enrich);
 
+const VALID_FINANCIAL = new Set(["Good", "Moderate", "Poor"]);
+const VALID_COMPLIANCE = new Set(["Compliant", "Under review", "Non-compliant"]);
+
+/** Validate and normalize supplier input for create and partial update routes. */
+function normalizeSupplierInput(body, existing = null) {
+  const s = body || {};
+  const pick = (key, fallback = "") => (s[key] !== undefined && s[key] !== null ? s[key] : existing?.[key] ?? fallback);
+  const name = String(pick("name")).trim();
+  const category = String(pick("category")).trim();
+  const registrationNumber = String(pick("registrationNumber")).trim();
+  if (!name || !category || !registrationNumber) {
+    return { error: "Supplier name, category and registration number are required." };
+  }
+
+  const rawDelivery = s.deliveryScore !== undefined ? s.deliveryScore : existing ? existing.deliveryScore : 80;
+  if (rawDelivery === "" || rawDelivery === null) {
+    return { error: "Delivery score must be a number between 0 and 100." };
+  }
+  const deliveryScore = Number(rawDelivery);
+  if (!Number.isFinite(deliveryScore) || deliveryScore < 0 || deliveryScore > 100) {
+    return { error: "Delivery score must be a number between 0 and 100." };
+  }
+
+  const rawComplaints = s.qualityComplaints !== undefined ? s.qualityComplaints : existing ? existing.qualityComplaints : 0;
+  if (rawComplaints === "" || rawComplaints === null) {
+    return { error: "Quality complaints must be a non-negative number." };
+  }
+  const qualityComplaints = Number(rawComplaints);
+  if (!Number.isFinite(qualityComplaints) || qualityComplaints < 0) {
+    return { error: "Quality complaints must be a non-negative number." };
+  }
+
+  const financialStability = String(pick("financialStability", "Moderate"));
+  if (!VALID_FINANCIAL.has(financialStability)) {
+    return { error: "Financial stability must be Good, Moderate, or Poor." };
+  }
+
+  const complianceStatus = String(pick("complianceStatus", "Under review"));
+  if (!VALID_COMPLIANCE.has(complianceStatus)) {
+    return { error: "Compliance status must be Compliant, Under review, or Non-compliant." };
+  }
+
+  return {
+    data: {
+      name,
+      contactName: String(pick("contactName")),
+      email: String(pick("email")),
+      phone: String(pick("phone")),
+      registrationNumber,
+      category,
+      location: String(pick("location")),
+      gstSubmitted: +!!pick("gstSubmitted", false),
+      licenceSubmitted: +!!pick("licenceSubmitted", false),
+      certificationsSubmitted: +!!pick("certificationsSubmitted", false),
+      deliveryScore,
+      qualityComplaints,
+      financialStability,
+      complianceStatus
+    }
+  };
+}
+
 app.get("/api/health", (_, res) => res.json({ ok: true }));
 app.post("/api/login", (req, res) => {
   const { email, password } = req.body || {};
-  const user = db.prepare("SELECT * FROM users WHERE email = ?").get(email);
+  const normalizedEmail = String(email || "").trim().toLowerCase();
+  const user = db.prepare("SELECT * FROM users WHERE LOWER(email) = ?").get(normalizedEmail);
   if (!user || !bcrypt.compareSync(password || "", user.password)) return res.status(401).json({ error: "Invalid email or password." });
   const token = jwt.sign({ id: user.id, name: user.name, email: user.email, role: user.role }, SECRET, { expiresIn: "8h" });
   res.json({ token, user: { id: user.id, name: user.name, email: user.email, role: user.role } });
@@ -46,25 +109,20 @@ app.get("/api/suppliers/:id", auth, (req, res) => {
   res.json(enrich(s));
 });
 app.post("/api/suppliers", auth, managerOrAdmin, (req, res) => {
-  const s = req.body || {};
-  if (!s.name || !s.category || !s.registrationNumber) return res.status(400).json({ error: "Supplier name, category and registration number are required." });
+  const { error, data } = normalizeSupplierInput(req.body);
+  if (error) return res.status(400).json({ error });
   const stmt = db.prepare(`INSERT INTO suppliers(name,contactName,email,phone,registrationNumber,category,location,gstSubmitted,licenceSubmitted,certificationsSubmitted,deliveryScore,qualityComplaints,financialStability,complianceStatus,status)
     VALUES(@name,@contactName,@email,@phone,@registrationNumber,@category,@location,@gstSubmitted,@licenceSubmitted,@certificationsSubmitted,@deliveryScore,@qualityComplaints,@financialStability,@complianceStatus,'Pending')`);
-  const result = stmt.run({ name:s.name, contactName:s.contactName||"", email:s.email||"", phone:s.phone||"", registrationNumber:s.registrationNumber, category:s.category, location:s.location||"",
-    gstSubmitted:+!!s.gstSubmitted, licenceSubmitted:+!!s.licenceSubmitted, certificationsSubmitted:+!!s.certificationsSubmitted,
-    deliveryScore:Number(s.deliveryScore ?? 80), qualityComplaints:Number(s.qualityComplaints ?? 0),
-    financialStability:s.financialStability||"Moderate", complianceStatus:s.complianceStatus||"Under review" });
+  const result = stmt.run(data);
   res.status(201).json(enrich(db.prepare("SELECT * FROM suppliers WHERE id=?").get(result.lastInsertRowid)));
 });
 app.patch("/api/suppliers/:id", auth, managerOrAdmin, (req, res) => {
-  const allowed = ["name","contactName","email","phone","registrationNumber","category","location","gstSubmitted","licenceSubmitted","certificationsSubmitted","deliveryScore","qualityComplaints","financialStability","complianceStatus"];
   const existing = db.prepare("SELECT * FROM suppliers WHERE id=?").get(req.params.id);
   if (!existing) return res.status(404).json({ error: "Supplier not found." });
-  const merged = { ...existing, ...req.body };
-  const fields = allowed.map(k => `${k}=@${k}`).join(",");
-  const data = Object.fromEntries(allowed.map(k => [k, merged[k] ?? existing[k]]));
-  ["gstSubmitted","licenceSubmitted","certificationsSubmitted"].forEach(k => data[k] = +!!data[k]);
-  db.prepare(`UPDATE suppliers SET ${fields} WHERE id=@id`).run({ ...data, id:req.params.id });
+  const { error, data } = normalizeSupplierInput(req.body, existing);
+  if (error) return res.status(400).json({ error });
+  const fields = Object.keys(data).map(k => `${k}=@${k}`).join(",");
+  db.prepare(`UPDATE suppliers SET ${fields} WHERE id=@id`).run({ ...data, id: req.params.id });
   res.json(enrich(db.prepare("SELECT * FROM suppliers WHERE id=?").get(req.params.id)));
 });
 app.post("/api/suppliers/:id/decision", auth, managerOrAdmin, (req, res) => {
@@ -77,12 +135,21 @@ app.post("/api/suppliers/:id/decision", auth, managerOrAdmin, (req, res) => {
   db.prepare("INSERT INTO decisions(supplierId,action,note,actor) VALUES(?,?,?,?)").run(req.params.id, action, note, req.user.name);
   res.json(enrich(db.prepare("SELECT * FROM suppliers WHERE id=?").get(req.params.id)));
 });
-app.get("/api/suppliers/:id/decisions", auth, (req, res) => res.json(db.prepare("SELECT * FROM decisions WHERE supplierId=? ORDER BY id DESC").all(req.params.id)));
+app.get("/api/suppliers/:id/decisions", auth, (req, res) => {
+  const s = db.prepare("SELECT id FROM suppliers WHERE id=?").get(req.params.id);
+  if (!s) return res.status(404).json({ error: "Supplier not found." });
+  res.json(db.prepare("SELECT * FROM decisions WHERE supplierId=? ORDER BY id DESC").all(req.params.id));
+});
 app.get("/api/dashboard", auth, (_, res) => {
   const rows = allSuppliers();
   res.json({ total:rows.length, approved:rows.filter(s=>s.status==="Approved").length,
     pending:rows.filter(s=>s.status==="Pending" || s.status==="Documents requested").length,
     highRisk:rows.filter(s=>s.risk==="High").length,
     riskCounts:{ Low:rows.filter(s=>s.risk==="Low").length, Medium:rows.filter(s=>s.risk==="Medium").length, High:rows.filter(s=>s.risk==="High").length } });
+});
+app.use((err, _, res, next) => {
+  if (err?.type === "entity.parse.failed") return res.status(400).json({ error: "Invalid JSON payload." });
+  if (err) return res.status(500).json({ error: "Internal server error." });
+  next();
 });
 app.listen(PORT, () => console.log(`SupplyGuard API running at http://localhost:${PORT}`));
