@@ -37,6 +37,7 @@ import DecisionCenter, {
   LiveEvaluationStepper,
   decisionTone,
 } from "./components/DecisionCenter.jsx";
+import Login, { BrandMark } from "./components/Login.jsx";
 import "./style.css";
 
 const CATEGORIES = [
@@ -1189,13 +1190,18 @@ function App() {
 
   if (authChecking) {
     return (
-      <div className="session-screen" role="status" aria-live="polite">
-        <div className="session-card">
-          <div className="brand-icon">
-            <ShieldCheck size={22} />
-          </div>
-          <b>SupplyGuard</b>
-          <p className="muted">Verifying your workspace session...</p>
+      <div className="sg-session" role="status" aria-live="polite">
+        <div className="sg-session__inner">
+          <span className="sg-session__mark" aria-hidden="true">
+            <BrandMark size={30} />
+          </span>
+          <b className="sg-session__brand">
+            SUPPLYGUARD <em>AI</em>
+          </b>
+          <p className="sg-session__text">Verifying your secure workspace session…</p>
+          <span className="sg-session__bar" aria-hidden="true">
+            <i />
+          </span>
         </div>
       </div>
     );
@@ -1764,131 +1770,6 @@ function App() {
           </button>
         </div>
       )}
-    </div>
-  );
-}
-
-function Login({ onLogin, busy, error, onClearError }) {
-  const [email, setEmail] = useState("admin@supplyguard.demo");
-  const [password, setPassword] = useState("demo1234");
-  const [localError, setLocalError] = useState("");
-
-  const activeError = localError || error;
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!email.trim() || !password) {
-      setLocalError("Please enter both your work email and password.");
-      return;
-    }
-    setLocalError("");
-    onLogin(email, password);
-  };
-
-  return (
-    <div className="login-page">
-      <div className="login-art">
-        <div className="login-brand">
-          <div className="brand-icon">
-            <ShieldCheck />
-          </div>
-          <b>SupplyGuard</b>
-        </div>
-        <div className="art-copy">
-          <div className="eyebrow light">INTELLIGENT PROCUREMENT PLATFORM</div>
-          <h1>
-            Make supplier risk
-            <br />
-            <em>visible.</em>
-          </h1>
-          <p>
-            One workspace for supplier intelligence, due diligence and confident procurement
-            decisions.
-          </p>
-          <div className="art-stat-row">
-            <div>
-              <b>360°</b>
-              <small>SUPPLIER VISIBILITY</small>
-            </div>
-            <div>
-              <b>AI</b>
-              <small>EXPLAINABLE RISK</small>
-            </div>
-            <div>
-              <b>01</b>
-              <small>UNIFIED WORKSPACE</small>
-            </div>
-          </div>
-        </div>
-        <div className="art-orb orb-one" />
-        <div className="art-orb orb-two" />
-      </div>
-
-      <div className="login-panel">
-        <div className="login-form-wrap">
-          <div className="eyebrow">WELCOME BACK</div>
-          <h2>Sign in to SupplyGuard</h2>
-          <p className="muted">Access your procurement intelligence workspace.</p>
-
-          <form onSubmit={handleSubmit} noValidate>
-            <label htmlFor="login-email">Work email</label>
-            <input
-              id="login-email"
-              type="email"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                if (localError) setLocalError("");
-                if (error) onClearError();
-              }}
-              required
-            />
-            <label htmlFor="login-password">Password</label>
-            <input
-              id="login-password"
-              type="password"
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                if (localError) setLocalError("");
-                if (error) onClearError();
-              }}
-              required
-            />
-            <button className="primary-btn full" disabled={busy}>
-              {busy ? "Signing in..." : "Sign in securely"} <ChevronRight size={17} />
-            </button>
-          </form>
-
-          {activeError && (
-            <div className="login-error-banner" role="alert">
-              <AlertCircle size={16} />
-              <span>{activeError}</span>
-              <button
-                type="button"
-                className="banner-dismiss"
-                onClick={() => {
-                  setLocalError("");
-                  onClearError();
-                }}
-                aria-label="Dismiss login error"
-              >
-                <X size={14} />
-              </button>
-            </div>
-          )}
-
-          <div className="demo-login">
-            <b>Demo access</b>
-            <span>admin@supplyguard.demo</span>
-            <span>Password: demo1234</span>
-            <div className="demo-divider" />
-            <span>manager@supplyguard.demo • same password</span>
-          </div>
-
-          <div className="login-legal">Protected demo workspace · Role-based access</div>
-        </div>
-      </div>
     </div>
   );
 }
