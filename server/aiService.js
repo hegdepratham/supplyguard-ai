@@ -13,7 +13,7 @@
  */
 
 const DEFAULT_MODEL = "gemini-2.5-flash";
-const DEFAULT_TIMEOUT_MS = 8000;
+const DEFAULT_TIMEOUT_MS = 15000;
 const API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 const MAX_TEXT_LENGTH = 700;
 const MAX_EXPLANATION_LENGTH = 1600;
@@ -250,16 +250,7 @@ function validateAiOutput(value, facts) {
   };
 }
 
-async function requestGemini(facts, { apiKey, model, fetchImpl, timeoutMs }) {
-  const prompt = [
-    "You explain a supplier risk assessment for a procurement manager.",
-    "Use only the supplied facts. Do not invent evidence, external verification, financial facts, or regulatory conclusions.",
-    "Do not recalculate or change the risk score or risk classification, and never approve or reject a supplier.",
-    "Return ONLY valid JSON with exactly these fields: explanation (string), keyFactors (array of strings), recommendedAction (string).",
-    "The recommendedAction must restate the supplied rule-engine recommendation, not create a different decision.",
-    `ASSESSMENT FACTS: ${JSON.stringify(facts)}`,
-  ].join("\n\n");
-
+async function callGeminiJsonPrompt(prompt, { apiKey, model, fetchImpl, timeoutMs }) {
   const url = `${API_BASE}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const controller = new AbortController();
   let timer;
@@ -299,6 +290,19 @@ async function requestGemini(facts, { apiKey, model, fetchImpl, timeoutMs }) {
   }
 }
 
+async function requestGemini(facts, config) {
+  const prompt = [
+    "You explain a supplier risk assessment for a procurement manager.",
+    "Use only the supplied facts. Do not invent evidence, external verification, financial facts, or regulatory conclusions.",
+    "Do not recalculate or change the risk score or risk classification, and never approve or reject a supplier.",
+    "Return ONLY valid JSON with exactly these fields: explanation (string), keyFactors (array of strings), recommendedAction (string).",
+    "The recommendedAction must restate the supplied rule-engine recommendation, not create a different decision.",
+    `ASSESSMENT FACTS: ${JSON.stringify(facts)}`,
+  ].join("\n\n");
+
+  return callGeminiJsonPrompt(prompt, config);
+}
+
 export async function generateRiskExplanation(supplier, assessment, options = {}) {
   const score = validateAssessment(assessment);
   const safeOptions = options && typeof options === "object" ? options : {};
@@ -319,5 +323,150 @@ export async function generateRiskExplanation(supplier, assessment, options = {}
     // AI is an optional explanation layer. A provider/network/format failure must
     // never break supplier registration, assessment, or approval workflows.
     return fallbackExplanation(facts);
+  }
+}
+
+function sanitizeStringArray(arr, maxItems = 10, maxLen = MAX_FACTOR_LENGTH) {
+  if (!Array.isArray(arr)) return [];
+  return arr
+    .filter((item) => typeof item === "string")
+    .map((item) => item.trim().slice(0, maxLen))
+    .filter(Boolean)
+    .slice(0, maxItems);
+}
+
+function buildDecisionFallback(evaluation) {
+  const summaryParts = [
+    `${evaluation.supplier_name} received an overall score of ${evaluation.overall_score}/100 (${evaluation.risk_level} risk) under policy ${evaluation.policy_version}.`,
+    `Automated decision: ${evaluation.decision}.`,
+    evaluation.decision_reason,
+  ];
+  if (evaluation.conflicting_information?.length) {
+    summaryParts.push(`Conflicts flagged: ${evaluation.conflicting_information.join(" ")}`);
+  }
+  return {
+    supplier_name: evaluation.supplier_name,
+    overall_score: evaluation.overall_score,
+    decision: evaluation.decision,
+    risk_level: evaluation.risk_level,
+    confidence: evaluation.confidence,
+    category_scores: { ...evaluation.category_scores },
+    positive_findings: [...evaluation.positive_findings],
+    negative_findings: [...evaluation.negative_findings],
+    missing_documents: [...evaluation.missing_documents],
+    missing_information: [...(evaluation.missing_information || [])],
+    conflicting_information: [...(evaluation.conflicting_information || [])],
+    evidence_references: [...(evaluation.evidence_references || [])],
+    decision_reason: evaluation.decision_reason,
+    recommended_actions: [...evaluation.recommended_actions],
+    ai_summary: summaryParts.join(" ").slice(0, MAX_EXPLANATION_LENGTH),
+    fraud_indicators: evaluation.conflicting_information?.length
+      ? ["Conflicting registration or document metadata requires verification."]
+      : [],
+    inconsistencies: [...(evaluation.conflicting_information || [])],
+    source: "rules-fallback",
+    model: null,
+  };
+}
+
+/**
+ * Generate structured enterprise supplier decision intelligence via Gemini,
+ * strictly anchored to the deterministic 7-category evaluation engine.
+ * AI can never override overall_score, category_scores, decision, or risk_level.
+ */
+export async function generateSupplierDecisionIntelligence(
+  supplier,
+  evaluation,
+  documentExtractions = [],
+  options = {}
+) {
+  if (!evaluation || typeof evaluation !== "object" || !evaluation.decision || !evaluation.category_scores) {
+    throw new TypeError("A valid deterministic supplier evaluation is required.");
+  }
+
+  const safeOptions = options && typeof options === "object" ? options : {};
+  const fallback = buildDecisionFallback(evaluation);
+
+  const rawApiKey = safeOptions.apiKey ?? process.env.GEMINI_API_KEY;
+  const apiKey = typeof rawApiKey === "string" ? rawApiKey.trim() : "";
+  const model = resolveModel(safeOptions.model);
+  const fetchImpl = safeOptions.fetchImpl ?? globalThis.fetch;
+  const timeoutMs = resolveTimeoutMs(safeOptions.timeoutMs);
+
+  if (!apiKey || typeof fetchImpl !== "function") {
+    return fallback;
+  }
+
+  const safeContext = {
+    supplierName: cleanText(supplier?.name, evaluation.supplier_name),
+    category: cleanText(supplier?.category, "Unspecified"),
+    overall_score: evaluation.overall_score,
+    decision: evaluation.decision,
+    risk_level: evaluation.risk_level,
+    confidence: evaluation.confidence,
+    category_scores: evaluation.category_scores,
+    positive_findings: evaluation.positive_findings,
+    negative_findings: evaluation.negative_findings,
+    missing_documents: evaluation.missing_documents,
+    missing_information: evaluation.missing_information || [],
+    conflicting_information: evaluation.conflicting_information || [],
+    decision_reason: evaluation.decision_reason,
+    recommended_actions: evaluation.recommended_actions,
+    document_summaries: (Array.isArray(documentExtractions) ? documentExtractions : []).map((d) => ({
+      docType: d.docType || d.doc_type,
+      verificationState: d.verificationState || d.verification_state || "unverified",
+      extractedExpiryDate: d.extractedExpiryDate || d.extracted_expiry_date || null,
+      isExpired: Boolean(d.isExpired || d.is_expired),
+      inconsistencies: d.inconsistencies || [],
+    })),
+    policy_version: evaluation.policy_version,
+  };
+
+  const prompt = [
+    "You are an enterprise procurement risk analyst explaining an automated supplier evaluation.",
+    "STRICT RULES:",
+    "1. Never invent verification results. Distinguish verified, unverified, and self-reported facts.",
+    "2. Never override or change overall_score, category_scores, decision, or risk_level.",
+    "3. Only reference facts present in EVALUATION CONTEXT.",
+    "Return ONLY valid JSON with keys: decision_reason (string), ai_summary (string), positive_findings (string[]), negative_findings (string[]), recommended_actions (string[]), fraud_indicators (string[]), inconsistencies (string[]).",
+    `EVALUATION CONTEXT: ${JSON.stringify(safeContext)}`,
+  ].join("\n\n");
+
+  try {
+    const generated = await callGeminiJsonPrompt(prompt, { apiKey, model, fetchImpl, timeoutMs });
+    if (!generated || typeof generated !== "object" || Array.isArray(generated)) {
+      return fallback;
+    }
+
+    const aiReason =
+      typeof generated.decision_reason === "string" && generated.decision_reason.trim()
+        ? generated.decision_reason.trim().slice(0, MAX_TEXT_LENGTH)
+        : fallback.decision_reason;
+    const aiSummary =
+      typeof generated.ai_summary === "string" && generated.ai_summary.trim()
+        ? generated.ai_summary.trim().slice(0, MAX_EXPLANATION_LENGTH)
+        : aiReason;
+
+    const positiveFindings = sanitizeStringArray(generated.positive_findings);
+    const negativeFindings = sanitizeStringArray(generated.negative_findings);
+    const recommendedActions = sanitizeStringArray(generated.recommended_actions);
+    const fraudIndicators = sanitizeStringArray(generated.fraud_indicators);
+    const inconsistencies = sanitizeStringArray(generated.inconsistencies);
+
+    // Deterministic engine values remain authoritative and locked.
+    return {
+      ...fallback,
+      decision_reason: aiReason,
+      ai_summary: aiSummary,
+      positive_findings: positiveFindings.length ? positiveFindings : fallback.positive_findings,
+      negative_findings: negativeFindings.length ? negativeFindings : fallback.negative_findings,
+      recommended_actions: recommendedActions.length ? recommendedActions : fallback.recommended_actions,
+      fraud_indicators: fraudIndicators.length ? fraudIndicators : fallback.fraud_indicators,
+      inconsistencies: inconsistencies.length ? inconsistencies : fallback.inconsistencies,
+      source: "gemini",
+      model,
+    };
+  } catch {
+    return fallback;
   }
 }
