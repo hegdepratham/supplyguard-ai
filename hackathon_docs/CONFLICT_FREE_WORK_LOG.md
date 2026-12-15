@@ -17,15 +17,15 @@ Use this log as the single source of truth during the five-hour sprint. One pers
 | ID | Start | Member | Task | Owned files only | Branch | Status | Handoff / test evidence | Integrated by M1 |
 |---|---|---|---|---|---|---|---|---|
 | T01 | 00:00 | M1 | Baseline run and health check | `server/index.js`, `server/db.js`, `package.json`, `server/tests/api.test.js` | `feat/member-1-backend` | DONE | Hardened validation, atomic decisions, FK pragma, `npm test` (23 tests) | YES (`aa72c83`) |
-| T02 |  | M2 | Dashboard and supplier detail polish | `src/main.jsx`, `src/style.css` | `feat/member-2-frontend` | NOT STARTED |  | NO |
+| T02 | 01:00 | M2 | Dashboard and supplier detail polish | `src/main.jsx`, `src/style.css` | `feat/member-2-frontend` | DONE | Edit PATCH fix, history refresh/notes, breakdown, a11y | YES (`8c4b0e9`) |
 | T03 | 00:15 | M3 | Gemini explanation service | `server/aiService.js` (new), `server/tests/aiService.test.js`, `AI_SERVICE.md` | `feat/member-3-ai` | DONE | 16/16 unit tests passing | YES (`53fc87c`) |
 | T04 | 00:15 | M4 | Safe document upload service/component | `server/documentService.js`, `src/components/DocumentUpload.jsx`, `server/tests/documentService.test.js` | `feat/member-4-documents` | DONE | 13/13 unit tests passing | YES (`bb5e057`) |
 | T05 | 00:15 | M5 | Risk tests and scoring validation | `server/risk.js`, `tests/risk.test.js`, `tests/M5_HANDOFF.md` | `feat/member-5-risk-qa` | DONE | 23/23 risk tests + QA audit passed | YES (`1c90903`) |
 | T06 | 00:35 | M1 | Integrate AI route and env handling | `server/index.js`, `.env.example` | `feat/member-1-backend` | DONE | `POST /api/suppliers/:id/ai-explanation` verified | YES (`63f02ce`) |
-| T07 | 01:15 | M1 | Integrate document route and DB metadata | `server/index.js`, `server/db.js`, `package.json`, `package-lock.json` | `feat/member-1-backend` | DONE | Multer + `supplier_documents` + 4 endpoints verified | IN PROGRESS |
-| T08 |  | M2 | Mount upload and AI panels | `src/main.jsx`, `src/style.css` | `feat/member-2-frontend` | NOT STARTED |  | NO |
-| T09 |  | M5 | Full regression and demo scenario | QA checklist / test files | `feat/member-5-risk-qa` | NOT STARTED |  | NO |
-| T10 |  | M1 | Release candidate and final build | integration-owned files | `main` | NOT STARTED |  | NO |
+| T07 | 01:15 | M1 | Integrate document route and DB metadata | `server/index.js`, `server/db.js`, `package.json`, `package-lock.json` | `feat/member-1-backend` | DONE | Multer + `supplier_documents` + 4 endpoints verified | YES (`8b247ef`) |
+| T08 | 02:30 | M2 | Mount upload and AI panels | `src/main.jsx`, `src/style.css` | `feat/member-2-frontend` | DONE | `AiExplanationPanel` + `DocumentUpload` + download/verify mounted | YES (`8c4b0e9`) |
+| T09 | 02:00 | M5 | Full regression and demo scenario | `tests/DEMO_SUPPLIERS.md`, `tests/FINAL_QA_CHECKLIST.md`, `tests/DEMO_PITCH_2MIN.md` | `feat/member-5-risk-qa` | IN PROGRESS | 61/61 automated + demo docs merged (`d313093`); browser walkthrough next | YES (`d313093`) |
+| T10 | 03:35 | M1 | Release candidate and final build | integration-owned files | `main` | DONE | All 5 members integrated on `main`; 61/61 tests + Vite build pass | YES |
 
 ## Change / contract log
 | Time | Change ID | Requested by | Files/API/DB contract affected | Agreement (M1 + owner) | Implemented by | Verified |
