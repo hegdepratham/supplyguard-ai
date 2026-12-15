@@ -1,0 +1,11 @@
+﻿ID,Start Time,Member,Task,Owned Files Only,Branch,Status,Handoff / Test Evidence,Integrated By M1,Commit Hash,Blocker
+T01,,M1,Baseline run and health check,server/index.js only if needed,feat/member-1-backend,NOT STARTED,,NO,,
+T02,,M2,Dashboard and supplier detail polish,src/main.jsx; src/style.css,feat/member-2-frontend,NOT STARTED,,NO,,
+T03,,M3,Gemini explanation service,server/aiService.js (new),feat/member-3-ai,NOT STARTED,,NO,,
+T04,,M4,Safe document upload service/component,New isolated files only,feat/member-4-documents,NOT STARTED,,NO,,
+T05,,M5,Risk tests and scoring validation,server/risk.js; own tests,feat/member-5-risk-qa,NOT STARTED,,NO,,
+T06,,M1,Integrate AI route and environment handling,server/index.js; .env.example; package.json,feat/member-1-backend,NOT STARTED,,NO,,
+T07,,M1,Integrate document route and DB metadata,server/index.js; server/db.js,feat/member-1-backend,NOT STARTED,,NO,,
+T08,,M2,Mount upload and AI panels,src/main.jsx; src/style.css,feat/member-2-frontend,NOT STARTED,,NO,,
+T09,,M5,Full regression and demo scenario,QA checklist / test files,feat/member-5-risk-qa,NOT STARTED,,NO,,
+T10,,M1,Release candidate and final build,integration-owned files,main,NOT STARTED,,NO,,

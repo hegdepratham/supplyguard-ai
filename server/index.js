@@ -1,0 +1,88 @@
+import "dotenv/config";
+import express from "express";
+import cors from "cors";
+import jwt from "jsonwebtoken";
+import bcrypt from "bcryptjs";
+import { db, enrich } from "./db.js";
+
+const app = express();
+const PORT = process.env.PORT || 4000;
+const SECRET = process.env.JWT_SECRET || "local-demo-secret-change-before-deployment";
+app.use(cors());
+app.use(express.json());
+
+function auth(req, res, next) {
+  const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  try { req.user = jwt.verify(token, SECRET); next(); }
+  catch { res.status(401).json({ error: "Please sign in again." }); }
+}
+function managerOrAdmin(req, res, next) {
+  if (!["manager", "admin"].includes(req.user.role)) return res.status(403).json({ error: "Not authorized." });
+  next();
+}
+const allSuppliers = () => db.prepare("SELECT * FROM suppliers ORDER BY id DESC").all().map(enrich);
+
+app.get("/api/health", (_, res) => res.json({ ok: true }));
+app.post("/api/login", (req, res) => {
+  const { email, password } = req.body || {};
+  const user = db.prepare("SELECT * FROM users WHERE email = ?").get(email);
+  if (!user || !bcrypt.compareSync(password || "", user.password)) return res.status(401).json({ error: "Invalid email or password." });
+  const token = jwt.sign({ id: user.id, name: user.name, email: user.email, role: user.role }, SECRET, { expiresIn: "8h" });
+  res.json({ token, user: { id: user.id, name: user.name, email: user.email, role: user.role } });
+});
+app.get("/api/me", auth, (req, res) => res.json({ user: req.user }));
+app.get("/api/suppliers", auth, (req, res) => {
+  let rows = allSuppliers();
+  const { q, category, risk, status } = req.query;
+  if (q) rows = rows.filter(s => [s.name,s.registrationNumber,s.location,s.contactName].some(v => String(v || "").toLowerCase().includes(q.toLowerCase())));
+  if (category && category !== "All categories") rows = rows.filter(s => s.category === category);
+  if (risk && risk !== "All risks") rows = rows.filter(s => s.risk === risk);
+  if (status && status !== "All statuses") rows = rows.filter(s => s.status === status);
+  res.json(rows);
+});
+app.get("/api/suppliers/:id", auth, (req, res) => {
+  const s = db.prepare("SELECT * FROM suppliers WHERE id=?").get(req.params.id);
+  if (!s) return res.status(404).json({ error: "Supplier not found." });
+  res.json(enrich(s));
+});
+app.post("/api/suppliers", auth, managerOrAdmin, (req, res) => {
+  const s = req.body || {};
+  if (!s.name || !s.category || !s.registrationNumber) return res.status(400).json({ error: "Supplier name, category and registration number are required." });
+  const stmt = db.prepare(`INSERT INTO suppliers(name,contactName,email,phone,registrationNumber,category,location,gstSubmitted,licenceSubmitted,certificationsSubmitted,deliveryScore,qualityComplaints,financialStability,complianceStatus,status)
+    VALUES(@name,@contactName,@email,@phone,@registrationNumber,@category,@location,@gstSubmitted,@licenceSubmitted,@certificationsSubmitted,@deliveryScore,@qualityComplaints,@financialStability,@complianceStatus,'Pending')`);
+  const result = stmt.run({ name:s.name, contactName:s.contactName||"", email:s.email||"", phone:s.phone||"", registrationNumber:s.registrationNumber, category:s.category, location:s.location||"",
+    gstSubmitted:+!!s.gstSubmitted, licenceSubmitted:+!!s.licenceSubmitted, certificationsSubmitted:+!!s.certificationsSubmitted,
+    deliveryScore:Number(s.deliveryScore ?? 80), qualityComplaints:Number(s.qualityComplaints ?? 0),
+    financialStability:s.financialStability||"Moderate", complianceStatus:s.complianceStatus||"Under review" });
+  res.status(201).json(enrich(db.prepare("SELECT * FROM suppliers WHERE id=?").get(result.lastInsertRowid)));
+});
+app.patch("/api/suppliers/:id", auth, managerOrAdmin, (req, res) => {
+  const allowed = ["name","contactName","email","phone","registrationNumber","category","location","gstSubmitted","licenceSubmitted","certificationsSubmitted","deliveryScore","qualityComplaints","financialStability","complianceStatus"];
+  const existing = db.prepare("SELECT * FROM suppliers WHERE id=?").get(req.params.id);
+  if (!existing) return res.status(404).json({ error: "Supplier not found." });
+  const merged = { ...existing, ...req.body };
+  const fields = allowed.map(k => `${k}=@${k}`).join(",");
+  const data = Object.fromEntries(allowed.map(k => [k, merged[k] ?? existing[k]]));
+  ["gstSubmitted","licenceSubmitted","certificationsSubmitted"].forEach(k => data[k] = +!!data[k]);
+  db.prepare(`UPDATE suppliers SET ${fields} WHERE id=@id`).run({ ...data, id:req.params.id });
+  res.json(enrich(db.prepare("SELECT * FROM suppliers WHERE id=?").get(req.params.id)));
+});
+app.post("/api/suppliers/:id/decision", auth, managerOrAdmin, (req, res) => {
+  const { action, note = "" } = req.body || {};
+  if (!["Approved","Rejected","Documents requested"].includes(action)) return res.status(400).json({ error: "Invalid decision." });
+  const s = db.prepare("SELECT * FROM suppliers WHERE id=?").get(req.params.id);
+  if (!s) return res.status(404).json({ error: "Supplier not found." });
+  if (action === "Approved" && enrich(s).risk === "High") return res.status(400).json({ error: "High-risk suppliers cannot be approved in this demo. Resolve the risk flags first." });
+  db.prepare("UPDATE suppliers SET status=? WHERE id=?").run(action, req.params.id);
+  db.prepare("INSERT INTO decisions(supplierId,action,note,actor) VALUES(?,?,?,?)").run(req.params.id, action, note, req.user.name);
+  res.json(enrich(db.prepare("SELECT * FROM suppliers WHERE id=?").get(req.params.id)));
+});
+app.get("/api/suppliers/:id/decisions", auth, (req, res) => res.json(db.prepare("SELECT * FROM decisions WHERE supplierId=? ORDER BY id DESC").all(req.params.id)));
+app.get("/api/dashboard", auth, (_, res) => {
+  const rows = allSuppliers();
+  res.json({ total:rows.length, approved:rows.filter(s=>s.status==="Approved").length,
+    pending:rows.filter(s=>s.status==="Pending" || s.status==="Documents requested").length,
+    highRisk:rows.filter(s=>s.risk==="High").length,
+    riskCounts:{ Low:rows.filter(s=>s.risk==="Low").length, Medium:rows.filter(s=>s.risk==="Medium").length, High:rows.filter(s=>s.risk==="High").length } });
+});
+app.listen(PORT, () => console.log(`SupplyGuard API running at http://localhost:${PORT}`));

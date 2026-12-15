@@ -1,0 +1,50 @@
+# CONFLICT-FREE COLLABORATION & INTEGRATION LOG
+
+Use this log as the single source of truth during the five-hour sprint. One person (M1) is the integration coordinator. Record a task before starting it and record its handoff before integration.
+
+## Rules
+- One owner per existing shared file.
+- No direct commits to `main` by members; M1 merges reviewed branches.
+- Never use `git add .` during parallel work.
+- Before a commit: `git status --short --branch` and `git diff --check`.
+- Before merge: inspect `git diff --name-only main...<branch>` and reject out-of-scope file changes.
+- If two tasks need the same file, split the work into a new module plus an owner-made integration change.
+- Do not overwrite or cherry-pick uncommitted work from another member.
+- Keep `.env`, `server/supplyguard.db`, uploads, `node_modules` and `dist` out of Git.
+- Log every API/DB contract change before coding it.
+
+## Task log (fill one row per task)
+| ID | Start | Member | Task | Owned files only | Branch | Status | Handoff / test evidence | Integrated by M1 |
+|---|---|---|---|---|---|---|---|---|
+| T01 |  | M1 | Baseline run and health check | `server/index.js` only if needed | `feat/member-1-backend` | NOT STARTED |  | NO |
+| T02 |  | M2 | Dashboard and supplier detail polish | `src/main.jsx`, `src/style.css` | `feat/member-2-frontend` | NOT STARTED |  | NO |
+| T03 |  | M3 | Gemini explanation service | `server/aiService.js` (new) | `feat/member-3-ai` | NOT STARTED |  | NO |
+| T04 |  | M4 | Safe document upload service/component | New isolated files only | `feat/member-4-documents` | NOT STARTED |  | NO |
+| T05 |  | M5 | Risk tests and scoring validation | `server/risk.js`, own tests | `feat/member-5-risk-qa` | NOT STARTED |  | NO |
+| T06 |  | M1 | Integrate AI route and env handling | `server/index.js`, `.env.example`, `package.json` | `feat/member-1-backend` | NOT STARTED |  | NO |
+| T07 |  | M1 | Integrate document route and DB metadata | `server/index.js`, `server/db.js` | `feat/member-1-backend` | NOT STARTED |  | NO |
+| T08 |  | M2 | Mount upload and AI panels | `src/main.jsx`, `src/style.css` | `feat/member-2-frontend` | NOT STARTED |  | NO |
+| T09 |  | M5 | Full regression and demo scenario | QA checklist / test files | `feat/member-5-risk-qa` | NOT STARTED |  | NO |
+| T10 |  | M1 | Release candidate and final build | integration-owned files | `main` | NOT STARTED |  | NO |
+
+## Change / contract log
+| Time | Change ID | Requested by | Files/API/DB contract affected | Agreement (M1 + owner) | Implemented by | Verified |
+|---|---|---|---|---|---|---|
+|  | C01 |  |  |  |  |  |
+|  | C02 |  |  |  |  |  |
+|  | C03 |  |  |  |  |  |
+
+## Conflict / blocker log
+| Time | Issue | Files involved | Owners | Resolution agreed | Resolved by | Status |
+|---|---|---|---|---|---|---|
+|  |  |  |  |  |  | OPEN |
+
+## Integration checklist
+- [ ] Branch diff contains only assigned files.
+- [ ] No `.env`, secrets, DB, uploads, `node_modules` or `dist`.
+- [ ] `git diff --check` passes.
+- [ ] Relevant tests pass.
+- [ ] Frontend production build passes.
+- [ ] API contract matches caller.
+- [ ] M1 merged and recorded the commit hash.
+- [ ] Full demo flow retested after merge.
