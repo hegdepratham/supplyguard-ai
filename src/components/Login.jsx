@@ -69,6 +69,31 @@ function useMediaQuery(query, fallback = false) {
   return matches;
 }
 
+/* Page visibility hook: lets the scene freeze its CSS + SMIL animation while
+   the tab is hidden (saves battery / CPU, resumes exactly where it paused). */
+function usePageVisible() {
+  const [visible, setVisible] = useState(() => {
+    if (typeof document === "undefined") return true;
+    return document.visibilityState !== "hidden";
+  });
+
+  useEffect(() => {
+    if (typeof document === "undefined") return undefined;
+    const onChange = () => setVisible(document.visibilityState !== "hidden");
+    onChange();
+    document.addEventListener("visibilitychange", onChange);
+    window.addEventListener("pageshow", onChange);
+    window.addEventListener("focus", onChange);
+    return () => {
+      document.removeEventListener("visibilitychange", onChange);
+      window.removeEventListener("pageshow", onChange);
+      window.removeEventListener("focus", onChange);
+    };
+  }, []);
+
+  return visible;
+}
+
 function validateCredentials(email, password) {
   const errors = {};
   const trimmed = email.trim();
@@ -86,10 +111,30 @@ export default function Login({ onLogin, busy = false, error = "", onClearError 
   const [localError, setLocalError] = useState("");
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
+  const sceneRef = useRef(null);
 
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const compact = useMediaQuery("(max-width: 720px)");
+  const tablet = useMediaQuery("(max-width: 1260px)");
+  const pageVisible = usePageVisible();
   const allowMotion = !reducedMotion;
+
+  // Freeze SMIL timelines in the visible scene SVG(s) whenever the tab is
+  // hidden; CSS animation is paused through the .sg-login--paused class.
+  useEffect(() => {
+    const root = sceneRef.current;
+    if (!root) return undefined;
+    const svgs = Array.from(root.querySelectorAll("svg.sg-scene"));
+    for (const svg of svgs) {
+      try {
+        if (pageVisible) svg.unpauseAnimations?.();
+        else svg.pauseAnimations?.();
+      } catch {
+        /* ignore browsers without SMIL timeline control */
+      }
+    }
+    return undefined;
+  }, [pageVisible, compact, allowMotion]);
 
   const clearServerError = useCallback(() => {
     if (error && onClearError) onClearError();
@@ -144,9 +189,12 @@ export default function Login({ onLogin, busy = false, error = "", onClearError 
   const year = new Date().getFullYear();
 
   return (
-    <div className={`sg-login${allowMotion ? "" : " sg-login--static"}`}>
-      <div className="sg-login__scene" aria-hidden="true">
-        <FactoryScene motion={allowMotion} compact={compact} />
+    <div
+      className={`sg-login${allowMotion ? "" : " sg-login--static"}${pageVisible ? "" : " sg-login--paused"}`}
+      data-paused={pageVisible ? undefined : "true"}
+    >
+      <div className="sg-login__scene" ref={sceneRef} aria-hidden="true">
+        <FactoryScene motion={allowMotion} compact={compact} tablet={tablet} />
       </div>
       <div className="sg-login__scrim" aria-hidden="true" />
       <div className="sg-login__grain" aria-hidden="true" />
@@ -181,6 +229,7 @@ export default function Login({ onLogin, busy = false, error = "", onClearError 
             <header className="sg-card__head">
               <div className="sg-card__brand">
                 <span className="sg-card__logo" aria-hidden="true">
+                  <i className="sg-card__logoPing" />
                   <BrandMark size={25} />
                 </span>
                 <span className="sg-card__wordmark">
