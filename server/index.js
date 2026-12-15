@@ -1,4 +1,6 @@
 import "dotenv/config";
+import fs from "node:fs";
+import path from "node:path";
 import express from "express";
 import cors from "cors";
 import jwt from "jsonwebtoken";
@@ -123,16 +125,22 @@ function normalizeSupplierInput(body, existing = null) {
 app.get("/api/health", (_, res) => res.json({ ok: true }));
 app.post("/api/login", (req, res) => {
   const { email, password } = req.body || {};
-  const normalizedEmail = String(email || "").trim().toLowerCase();
+  if (typeof email !== "string" || typeof password !== "string") {
+    return res.status(401).json({ error: "Invalid email or password." });
+  }
+  const normalizedEmail = email.trim().toLowerCase();
   const user = db.prepare("SELECT * FROM users WHERE LOWER(email) = ?").get(normalizedEmail);
-  if (!user || !bcrypt.compareSync(password || "", user.password)) return res.status(401).json({ error: "Invalid email or password." });
+  if (!user || !bcrypt.compareSync(password, user.password)) return res.status(401).json({ error: "Invalid email or password." });
   const token = jwt.sign({ id: user.id, name: user.name, email: user.email, role: user.role }, SECRET, { expiresIn: "8h" });
   res.json({ token, user: { id: user.id, name: user.name, email: user.email, role: user.role } });
 });
 app.get("/api/me", auth, (req, res) => res.json({ user: req.user }));
 app.get("/api/suppliers", auth, (req, res) => {
   let rows = allSuppliers();
-  const { q, category, risk, status } = req.query;
+  const q = typeof req.query.q === "string" ? req.query.q : "";
+  const category = typeof req.query.category === "string" ? req.query.category : "";
+  const risk = typeof req.query.risk === "string" ? req.query.risk : "";
+  const status = typeof req.query.status === "string" ? req.query.status : "";
   if (q) rows = rows.filter(s => [s.name,s.registrationNumber,s.location,s.contactName].some(v => String(v || "").toLowerCase().includes(q.toLowerCase())));
   if (category && category !== "All categories") rows = rows.filter(s => s.category === category);
   if (risk && risk !== "All risks") rows = rows.filter(s => s.risk === risk);
@@ -177,12 +185,13 @@ app.patch("/api/suppliers/:id", auth, managerOrAdmin, (req, res) => {
 app.post("/api/suppliers/:id/decision", auth, managerOrAdmin, (req, res) => {
   const { action, note = "" } = req.body || {};
   if (!["Approved","Rejected","Documents requested"].includes(action)) return res.status(400).json({ error: "Invalid decision." });
+  if (note !== null && typeof note !== "string") return res.status(400).json({ error: "Decision note must be text." });
   const s = db.prepare("SELECT * FROM suppliers WHERE id=?").get(req.params.id);
   if (!s) return res.status(404).json({ error: "Supplier not found." });
   if (action === "Approved" && enrich(s).risk === "High") return res.status(400).json({ error: "High-risk suppliers cannot be approved in this demo. Resolve the risk flags first." });
   db.transaction(() => {
     db.prepare("UPDATE suppliers SET status=? WHERE id=?").run(action, req.params.id);
-    db.prepare("INSERT INTO decisions(supplierId,action,note,actor) VALUES(?,?,?,?)").run(req.params.id, action, String(note || ""), req.user.name);
+    db.prepare("INSERT INTO decisions(supplierId,action,note,actor) VALUES(?,?,?,?)").run(req.params.id, action, note || "", req.user.name);
   })();
   res.json(enrich(db.prepare("SELECT * FROM suppliers WHERE id=?").get(req.params.id)));
 });
@@ -209,6 +218,12 @@ app.get("/api/dashboard", auth, (_, res) => {
     highRisk:rows.filter(s=>s.risk==="High").length,
     riskCounts:{ Low:rows.filter(s=>s.risk==="Low").length, Medium:rows.filter(s=>s.risk==="Medium").length, High:rows.filter(s=>s.risk==="High").length } });
 });
+app.use("/api", (_, res) => res.status(404).json({ error: "API route not found." }));
+const distDir = path.resolve("dist");
+if (fs.existsSync(path.join(distDir, "index.html"))) {
+  app.use(express.static(distDir));
+  app.get("*", (_, res) => res.sendFile(path.join(distDir, "index.html")));
+}
 app.use((err, _, res, next) => {
   if (err?.type === "entity.parse.failed") return res.status(400).json({ error: "Invalid JSON payload." });
   if (err) return res.status(500).json({ error: "Internal server error." });
