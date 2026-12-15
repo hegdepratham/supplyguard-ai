@@ -4,6 +4,7 @@ import { assessSupplier } from "./risk.js";
 
 const db = new Database(process.env.DB_PATH || "server/supplyguard.db");
 db.pragma("journal_mode = WAL");
+db.pragma("foreign_keys = ON");
 db.exec(`
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT UNIQUE NOT NULL,
@@ -41,7 +42,15 @@ if (!supplierCount) {
     ["Zenith Fasteners","Imran Khan","imran@zenith.example","+91 98765 10005","GST-33AAACZ5005E1Z9","Fasteners","Chennai, Tamil Nadu",1,1,0,82,2,"Moderate","Compliant","Pending"]
   ];
   const ins = db.prepare(`INSERT INTO suppliers(name,contactName,email,phone,registrationNumber,category,location,gstSubmitted,licenceSubmitted,certificationsSubmitted,deliveryScore,qualityComplaints,financialStability,complianceStatus,status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
-  const tx = db.transaction(() => rows.forEach(r => ins.run(...r)));
+  const insDecision = db.prepare("INSERT INTO decisions(supplierId,action,note,actor) VALUES(?,?,?,?)");
+  const tx = db.transaction(() => {
+    for (const r of rows) {
+      const info = ins.run(...r);
+      if (r[14] === "Approved") {
+        insDecision.run(info.lastInsertRowid, "Approved", "Initial seeded baseline approval.", "Priya Sharma");
+      }
+    }
+  });
   tx();
 }
 export { db };

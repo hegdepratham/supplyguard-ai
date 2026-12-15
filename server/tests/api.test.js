@@ -89,14 +89,19 @@ test("SupplyGuard HTTP + SQLite integration workflow", async (t) => {
   assert.equal(adminLogin.body.user.role, "admin");
   const authHeaders = { Authorization: `Bearer ${adminLogin.body.token}` };
 
-  await t.test("dashboard returns seeded baseline metrics", async () => {
+  await t.test("dashboard returns seeded baseline metrics and seeded approvals have audit history", async () => {
     const { status, body } = await requestJson(baseUrl, "/api/dashboard", { headers: authHeaders });
     assert.equal(status, 200);
     assert.equal(body.total, 5);
     assert.equal(body.highRisk, 3);
+
+    const seededHistory = await requestJson(baseUrl, "/api/suppliers/1/decisions", { headers: authHeaders });
+    assert.equal(seededHistory.status, 200);
+    assert.equal(seededHistory.body.length, 1);
+    assert.equal(seededHistory.body[0].action, "Approved");
   });
 
-  await t.test("validates POST/PATCH payloads and rejects malformed input", async () => {
+  await t.test("validates POST/PATCH payloads, strict booleans, and rejects malformed types", async () => {
     const blankName = await requestJson(baseUrl, "/api/suppliers", {
       method: "POST",
       headers: authHeaders,
@@ -111,6 +116,42 @@ test("SupplyGuard HTTP + SQLite integration workflow", async (t) => {
     });
     assert.equal(badDelivery.status, 400);
 
+    const stringFalseDocs = await requestJson(baseUrl, "/api/suppliers", {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({
+        name: "String False Flags Co",
+        registrationNumber: "REG-STR-0",
+        category: "Other",
+        gstSubmitted: "false",
+        licenceSubmitted: "0",
+        certificationsSubmitted: "true",
+        deliveryScore: 95,
+        qualityComplaints: 0,
+        financialStability: "Good",
+        complianceStatus: "Compliant",
+      }),
+    });
+    assert.equal(stringFalseDocs.status, 201);
+    assert.equal(stringFalseDocs.body.gstSubmitted, false);
+    assert.equal(stringFalseDocs.body.licenceSubmitted, false);
+    assert.equal(stringFalseDocs.body.certificationsSubmitted, true);
+    assert.equal(stringFalseDocs.body.risk, "High");
+
+    const invalidBooleanFlag = await requestJson(baseUrl, `/api/suppliers/${stringFalseDocs.body.id}`, {
+      method: "PATCH",
+      headers: authHeaders,
+      body: JSON.stringify({ gstSubmitted: "maybe" }),
+    });
+    assert.equal(invalidBooleanFlag.status, 400);
+
+    const invalidTypes = await requestJson(baseUrl, `/api/suppliers/${stringFalseDocs.body.id}`, {
+      method: "PATCH",
+      headers: authHeaders,
+      body: JSON.stringify({ deliveryScore: "   ", contactName: { nested: true } }),
+    });
+    assert.equal(invalidTypes.status, 400);
+
     const badJsonRes = await fetch(`${baseUrl}/api/suppliers`, {
       method: "POST",
       headers: { ...authHeaders, "Content-Type": "application/json" },
@@ -119,7 +160,7 @@ test("SupplyGuard HTTP + SQLite integration workflow", async (t) => {
     assert.equal(badJsonRes.status, 400);
   });
 
-  await t.test("blocks approving High-risk suppliers and records valid decisions", async () => {
+  await t.test("blocks High-risk approval and revokes Approved status if PATCH makes risk High", async () => {
     const highRiskSupplier = await requestJson(baseUrl, "/api/suppliers", {
       method: "POST",
       headers: authHeaders,
@@ -162,12 +203,22 @@ test("SupplyGuard HTTP + SQLite integration workflow", async (t) => {
     assert.equal(approved.status, 200);
     assert.equal(approved.body.status, "Approved");
 
+    const revoked = await requestJson(baseUrl, `/api/suppliers/${highRiskSupplier.body.id}`, {
+      method: "PATCH",
+      headers: authHeaders,
+      body: JSON.stringify({ gstSubmitted: "false" }),
+    });
+    assert.equal(revoked.status, 200);
+    assert.equal(revoked.body.risk, "High");
+    assert.equal(revoked.body.status, "Pending");
+
     const history = await requestJson(baseUrl, `/api/suppliers/${highRiskSupplier.body.id}/decisions`, {
       headers: authHeaders,
     });
     assert.equal(history.status, 200);
-    assert.equal(history.body.length, 1);
-    assert.equal(history.body[0].action, "Approved");
+    assert.equal(history.body.length, 2);
+    assert.equal(history.body[0].action, "Pending");
+    assert.equal(history.body[1].action, "Approved");
   });
 
   await t.test("returns grounded AI fallback explanation and 404 on unknown supplier", async () => {

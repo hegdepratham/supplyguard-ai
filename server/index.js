@@ -4,6 +4,7 @@ import cors from "cors";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
 import { db, enrich } from "./db.js";
+import { assessSupplier } from "./risk.js";
 import { generateRiskExplanation } from "./aiService.js";
 
 const app = express();
@@ -26,10 +27,30 @@ const allSuppliers = () => db.prepare("SELECT * FROM suppliers ORDER BY id DESC"
 const VALID_FINANCIAL = new Set(["Good", "Moderate", "Poor"]);
 const VALID_COMPLIANCE = new Set(["Compliant", "Under review", "Non-compliant"]);
 
+function parseBooleanFlag(value, label) {
+  if (typeof value === "boolean") return { value: +value };
+  if (typeof value === "number" && (value === 0 || value === 1)) return { value };
+  if (typeof value === "string") {
+    const norm = value.trim().toLowerCase();
+    if (norm === "true" || norm === "1") return { value: 1 };
+    if (norm === "false" || norm === "0") return { value: 0 };
+  }
+  return { error: `${label} must be a boolean.` };
+}
+
+function parseOptionalText(value, label) {
+  if (typeof value === "object") return { error: `${label} must be text.` };
+  return { value: String(value) };
+}
+
 /** Validate and normalize supplier input for create and partial update routes. */
 function normalizeSupplierInput(body, existing = null) {
   const s = body || {};
   const pick = (key, fallback = "") => (s[key] !== undefined && s[key] !== null ? s[key] : existing?.[key] ?? fallback);
+
+  for (const reqKey of ["name", "category", "registrationNumber"]) {
+    if (typeof pick(reqKey) === "object") return { error: `${reqKey} must be text.` };
+  }
   const name = String(pick("name")).trim();
   const category = String(pick("category")).trim();
   const registrationNumber = String(pick("registrationNumber")).trim();
@@ -37,8 +58,27 @@ function normalizeSupplierInput(body, existing = null) {
     return { error: "Supplier name, category and registration number are required." };
   }
 
+  const textFields = {};
+  for (const key of ["contactName", "email", "phone", "location"]) {
+    const parsed = parseOptionalText(pick(key), key);
+    if (parsed.error) return { error: parsed.error };
+    textFields[key] = parsed.value;
+  }
+
+  const docFlags = {};
+  for (const [key, label] of [
+    ["gstSubmitted", "GST submitted"],
+    ["licenceSubmitted", "Licence submitted"],
+    ["certificationsSubmitted", "Certifications submitted"],
+  ]) {
+    const rawFlag = s[key] !== undefined ? s[key] : existing ? Boolean(existing[key]) : false;
+    const parsedFlag = parseBooleanFlag(rawFlag, label);
+    if (parsedFlag.error) return { error: parsedFlag.error };
+    docFlags[key] = parsedFlag.value;
+  }
+
   const rawDelivery = s.deliveryScore !== undefined ? s.deliveryScore : existing ? existing.deliveryScore : 80;
-  if (rawDelivery === "" || rawDelivery === null) {
+  if (rawDelivery === null || typeof rawDelivery === "boolean" || String(rawDelivery).trim() === "") {
     return { error: "Delivery score must be a number between 0 and 100." };
   }
   const deliveryScore = Number(rawDelivery);
@@ -47,7 +87,7 @@ function normalizeSupplierInput(body, existing = null) {
   }
 
   const rawComplaints = s.qualityComplaints !== undefined ? s.qualityComplaints : existing ? existing.qualityComplaints : 0;
-  if (rawComplaints === "" || rawComplaints === null) {
+  if (rawComplaints === null || typeof rawComplaints === "boolean" || String(rawComplaints).trim() === "") {
     return { error: "Quality complaints must be a non-negative number." };
   }
   const qualityComplaints = Number(rawComplaints);
@@ -68,15 +108,10 @@ function normalizeSupplierInput(body, existing = null) {
   return {
     data: {
       name,
-      contactName: String(pick("contactName")),
-      email: String(pick("email")),
-      phone: String(pick("phone")),
+      ...textFields,
       registrationNumber,
       category,
-      location: String(pick("location")),
-      gstSubmitted: +!!pick("gstSubmitted", false),
-      licenceSubmitted: +!!pick("licenceSubmitted", false),
-      certificationsSubmitted: +!!pick("certificationsSubmitted", false),
+      ...docFlags,
       deliveryScore,
       qualityComplaints,
       financialStability,
@@ -123,7 +158,20 @@ app.patch("/api/suppliers/:id", auth, managerOrAdmin, (req, res) => {
   const { error, data } = normalizeSupplierInput(req.body, existing);
   if (error) return res.status(400).json({ error });
   const fields = Object.keys(data).map(k => `${k}=@${k}`).join(",");
-  db.prepare(`UPDATE suppliers SET ${fields} WHERE id=@id`).run({ ...data, id: req.params.id });
+  const nextAssessment = assessSupplier(data);
+  const revokeApproval = existing.status === "Approved" && nextAssessment.risk === "High";
+  db.transaction(() => {
+    db.prepare(`UPDATE suppliers SET ${fields} WHERE id=@id`).run({ ...data, id: req.params.id });
+    if (revokeApproval) {
+      db.prepare("UPDATE suppliers SET status='Pending' WHERE id=?").run(req.params.id);
+      db.prepare("INSERT INTO decisions(supplierId,action,note,actor) VALUES(?,?,?,?)").run(
+        req.params.id,
+        "Pending",
+        "Approval revoked automatically because updated assessment is High risk.",
+        req.user.name
+      );
+    }
+  })();
   res.json(enrich(db.prepare("SELECT * FROM suppliers WHERE id=?").get(req.params.id)));
 });
 app.post("/api/suppliers/:id/decision", auth, managerOrAdmin, (req, res) => {
@@ -132,8 +180,10 @@ app.post("/api/suppliers/:id/decision", auth, managerOrAdmin, (req, res) => {
   const s = db.prepare("SELECT * FROM suppliers WHERE id=?").get(req.params.id);
   if (!s) return res.status(404).json({ error: "Supplier not found." });
   if (action === "Approved" && enrich(s).risk === "High") return res.status(400).json({ error: "High-risk suppliers cannot be approved in this demo. Resolve the risk flags first." });
-  db.prepare("UPDATE suppliers SET status=? WHERE id=?").run(action, req.params.id);
-  db.prepare("INSERT INTO decisions(supplierId,action,note,actor) VALUES(?,?,?,?)").run(req.params.id, action, note, req.user.name);
+  db.transaction(() => {
+    db.prepare("UPDATE suppliers SET status=? WHERE id=?").run(action, req.params.id);
+    db.prepare("INSERT INTO decisions(supplierId,action,note,actor) VALUES(?,?,?,?)").run(req.params.id, action, String(note || ""), req.user.name);
+  })();
   res.json(enrich(db.prepare("SELECT * FROM suppliers WHERE id=?").get(req.params.id)));
 });
 app.get("/api/suppliers/:id/decisions", auth, (req, res) => {
