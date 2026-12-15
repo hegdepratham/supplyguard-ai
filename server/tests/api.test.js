@@ -236,4 +236,62 @@ test("SupplyGuard HTTP + SQLite integration workflow", async (t) => {
     });
     assert.equal(missing.status, 404);
   });
+
+  await t.test("handles login types, manager role, search filters, and remaining decision actions", async () => {
+    const nonStringLogin = await requestJson(baseUrl, "/api/login", {
+      method: "POST",
+      body: JSON.stringify({ email: "admin@supplyguard.demo", password: 123 }),
+    });
+    assert.equal(nonStringLogin.status, 401);
+
+    const mgrLogin = await requestJson(baseUrl, "/api/login", {
+      method: "POST",
+      body: JSON.stringify({ email: "manager@supplyguard.demo", password: "demo1234" }),
+    });
+    assert.equal(mgrLogin.status, 200);
+    assert.equal(mgrLogin.body.user.role, "manager");
+    const mgrHeaders = { Authorization: `Bearer ${mgrLogin.body.token}` };
+
+    const me = await requestJson(baseUrl, "/api/me", { headers: mgrHeaders });
+    assert.equal(me.status, 200);
+    assert.equal(me.body.user.email, "manager@supplyguard.demo");
+
+    const filtered = await requestJson(
+      baseUrl,
+      "/api/suppliers?q=Orion&risk=High&status=Pending&category=Raw%20materials",
+      { headers: mgrHeaders }
+    );
+    assert.equal(filtered.status, 200);
+    assert.equal(filtered.body.length, 1);
+    assert.equal(filtered.body[0].name, "Orion Metals");
+
+    const missingSupplier = await requestJson(baseUrl, "/api/suppliers/9999", { headers: mgrHeaders });
+    assert.equal(missingSupplier.status, 404);
+
+    const badNote = await requestJson(baseUrl, "/api/suppliers/3/decision", {
+      method: "POST",
+      headers: mgrHeaders,
+      body: JSON.stringify({ action: "Documents requested", note: { bad: true } }),
+    });
+    assert.equal(badNote.status, 400);
+
+    const reqDocs = await requestJson(baseUrl, "/api/suppliers/3/decision", {
+      method: "POST",
+      headers: mgrHeaders,
+      body: JSON.stringify({ action: "Documents requested", note: "Please upload GST and licence" }),
+    });
+    assert.equal(reqDocs.status, 200);
+    assert.equal(reqDocs.body.status, "Documents requested");
+
+    const rejected = await requestJson(baseUrl, "/api/suppliers/3/decision", {
+      method: "POST",
+      headers: mgrHeaders,
+      body: JSON.stringify({ action: "Rejected", note: "Compliance unresolved" }),
+    });
+    assert.equal(rejected.status, 200);
+    assert.equal(rejected.body.status, "Rejected");
+
+    const unknownApi = await requestJson(baseUrl, "/api/does-not-exist", { headers: mgrHeaders });
+    assert.equal(unknownApi.status, 404);
+  });
 });
