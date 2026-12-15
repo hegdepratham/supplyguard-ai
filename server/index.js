@@ -697,4 +697,6 @@ app.use((err, _, res, next) => {
   if (err) return res.status(500).json({ error: "Internal server error." });
   next();
 });
-app.listen(PORT, () => console.log(`SupplyGuard API running at http://localhost:${PORT}`));
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`SupplyGuard API running on port ${PORT}`);
+});
