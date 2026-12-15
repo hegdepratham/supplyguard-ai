@@ -4,6 +4,7 @@ import cors from "cors";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
 import { db, enrich } from "./db.js";
+import { generateRiskExplanation } from "./aiService.js";
 
 const app = express();
 const PORT = process.env.PORT || 4000;
@@ -139,6 +140,17 @@ app.get("/api/suppliers/:id/decisions", auth, (req, res) => {
   const s = db.prepare("SELECT id FROM suppliers WHERE id=?").get(req.params.id);
   if (!s) return res.status(404).json({ error: "Supplier not found." });
   res.json(db.prepare("SELECT * FROM decisions WHERE supplierId=? ORDER BY id DESC").all(req.params.id));
+});
+app.post("/api/suppliers/:id/ai-explanation", auth, async (req, res, next) => {
+  try {
+    const s = db.prepare("SELECT * FROM suppliers WHERE id=?").get(req.params.id);
+    if (!s) return res.status(404).json({ error: "Supplier not found." });
+    const assessment = enrich(s);
+    const result = await generateRiskExplanation(s, assessment);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
 });
 app.get("/api/dashboard", auth, (_, res) => {
   const rows = allSuppliers();
